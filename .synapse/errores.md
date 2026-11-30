@@ -216,6 +216,14 @@ Este archivo documenta errores encontrados y sus soluciones para NO repetirlos.
 
 ---
 
+## ERR-26: `BOT 1` congelado en "QR Escaneado (Sincronizando...)" tras 4 días por `detached Frame` + `SingletonLock` (2026-11-30)
+**Síntoma:** El dashboard quedaba en *"QR Escaneado (Sincronizando...)"* y `nexte-bot1` entraba en loop `SESSION_DEAD: Attempted to use detached Frame` y luego fallaba con `Failed to create /app/bot/sessions/session-bot_1/SingletonLock: File exists (17)`.
+**Root Cause:** Tras 4 días de uptime, WhatsApp Web refrescó el frame; el Circuit Breaker intentaba `destroy()` + `initialize()` dentro del mismo proceso Node sin frenar `smartLoop` ni limpiar `SingletonLock` ni salir para reinicio limpio de PM2.
+**Solución:** 1) Reinicio limpio inmediato en VPS preservando la sesión autenticada (`+5491157351676` reconectado y enviando sin re-escanear QR). 2) En `bot/index.js` (`bot_1..4`), cuando el Circuit Breaker detecta 3 `SESSION_DEAD`, detiene `processingTimer`, destruye cliente, limpia perfil y ejecuta `process.exit(1)` para auto-recuperación limpia vía PM2.
+**Estado:** ✅ FIXED
+
+---
+
 ## ERR-01: `outside_business_hours` cuando estamos en horario (2026-02-05)
 **Síntoma:** Bot 1 muestra `⚠️ Rate limit alcanzado: outside_business_hours` a las 08:18 Argentina.
 **Root Cause:** `rateLimiter.js` funciones `getNextBusinessHour()` y `getSmartDelay()` usaban `new Date().getHours()` que retorna hora UTC del servidor, NO hora Argentina.

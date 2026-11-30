@@ -1466,23 +1466,28 @@ class WhatsAppBot {
             console.error(`🔥 SESSION_DEAD consecutivo #${this.consecutiveSessionDeadCount}`);
 
             if (this.consecutiveSessionDeadCount >= 3) {
-              console.error(`🛑🛑🛑 CIRCUIT BREAKER: ${this.consecutiveSessionDeadCount} SESSION_DEAD consecutivos. PARANDO procesamiento.`);
-              console.error(`🔄 Intentando reiniciar sesión de WhatsApp...`);
-              this.log(`🛑 Circuit breaker activado: ${this.consecutiveSessionDeadCount} SESSION_DEAD. Reiniciando WhatsApp.`, 'error');
+              console.error(`🛑🛑🛑 CIRCUIT BREAKER: ${this.consecutiveSessionDeadCount} SESSION_DEAD consecutivos. Reinicio limpio automático vía PM2...`);
+              this.log(`🛑 Circuit breaker activado: ${this.consecutiveSessionDeadCount} SESSION_DEAD. Auto-recuperando instancia...`, 'error');
 
               this.isProcessing = false;
+              this.isReady = false;
+              if (this.processingTimer) {
+                clearTimeout(this.processingTimer);
+                this.processingTimer = null;
+              }
 
               try {
-                await this.client.destroy();
-                console.log('🔧 Cliente destruido. Reinicializando en 30 segundos...');
-                await new Promise(r => setTimeout(r, 30000));
-                await this.client.initialize();
-                console.log('✅ Cliente reinicializado. Esperando ready...');
-                this.consecutiveSessionDeadCount = 0;
-              } catch (restartErr) {
-                console.error(`❌ Error reiniciando WhatsApp: ${restartErr.message}`);
-                console.error('⏸️ El bot necesita reinicio manual (pm2 restart)');
-              }
+                await this.client.destroy().catch(() => {});
+              } catch (_) {}
+              try {
+                if (this.profileManager && this.profileManager.cleanProfile) {
+                  await this.profileManager.cleanProfile(this.instanceId);
+                }
+              } catch (_) {}
+
+              // Salir limpiamente para que PM2 levante un proceso Node + Chromium 100% fresco sin SingletonLock
+              console.log('🔄 Saliendo con código 1 para auto-recuperación limpia en PM2 (sesión preservada)...');
+              setTimeout(() => process.exit(1), 1500);
               return;
             }
 
