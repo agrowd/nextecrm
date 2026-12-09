@@ -51,15 +51,29 @@
     }
   }
 
-  function sendBg(msg) {
+  function sendBg(msg, timeoutMs = 15000) {
     return new Promise(resolve => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, error: 'Timeout esperando respuesta del background' });
+        }
+      }, timeoutMs);
       try {
         chrome.runtime.sendMessage(msg, (resp) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
           if (chrome.runtime.lastError) resolve({ ok: false, error: chrome.runtime.lastError.message });
           else resolve(resp || {});
         });
       } catch (e) {
-        resolve({ ok: false, error: e.message });
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve({ ok: false, error: e.message });
+        }
       }
     });
   }
@@ -82,8 +96,11 @@
     try {
       const article = anchor?.closest('[role="article"]') || anchor?.parentElement;
       if (!article) return false;
-      const txt = (article.innerText || '').slice(0, 140);
-      return /\b(patrocinado|sponsored|anuncio)\b/i.test(txt);
+      // Google Maps marca patrocinados con <h1 class="kpih0e">Patrocinado</h1> o primera línea exacta "Patrocinado"/"Sponsored"
+      const spEl = article.querySelector('h1.kpih0e, span.jHLihd, div.jHLihd');
+      if (spEl && /^(patrocinado|sponsored|anuncio)$/i.test((spEl.innerText || '').trim())) return true;
+      const firstLine = (article.innerText || '').split('\n').map(s => s.trim()).filter(Boolean)[0] || '';
+      return /^(patrocinado|sponsored|anuncio)$/i.test(firstLine);
     } catch {
       return false;
     }
@@ -325,15 +342,50 @@
   };
   const waitForFeed = (t = 15000) => waitFor(() => getFeed(), t).then(() => getFeed());
 
-  function readCurrentTitleText() {
-    for (const s of TITLE_CSS) {
-      const el = document.querySelector(s);
-      if (el?.innerText?.trim()) return el.innerText.trim();
+  /* ───── Selector exacto del PANEL DE DETALLE del negocio (ignora [role="main"][0] del feed lateral!) ───── */
+  function getDetailMainPanel(expectedLabel = '') {
+    const mains = Array.from(document.querySelectorAll('[role="main"]'));
+    if (mains.length === 0) return null;
+
+    // Filtrar estrictamente cualquier [role="main"] que sea el listado lateral de resultados ([role="feed"])
+    const detailCandidates = mains.filter(m => {
+      if (m.querySelector('[role="feed"]')) return false;
+      const aria = (m.getAttribute('aria-label') || '').trim();
+      if (/^(resultados|results)/i.test(aria)) return false;
+      return true;
+    });
+
+    if (detailCandidates.length === 0) return null;
+
+    // Si hay label esperado, priorizar el panel cuyo aria-label o h1.DUwDvf coincida
+    if (expectedLabel) {
+      const matched = detailCandidates.find(m => {
+        const aria = (m.getAttribute('aria-label') || '').trim();
+        const h1 = m.querySelector('h1.DUwDvf, h1.fontHeadlineLarge, [data-attrid="title"] h1')?.innerText?.trim() || '';
+        return (aria && titlesMatch(aria, expectedLabel)) || (h1 && titlesMatch(h1, expectedLabel));
+      });
+      if (matched) return matched;
     }
-    for (const p of TITLE_XP) {
-      const el = xp(p);
-      if (el?.textContent?.trim()) return el.textContent.trim();
+
+    // Priorizar el panel que tenga el h1 real de negocio (h1.DUwDvf / h1.fontHeadlineLarge) o botones de ficha
+    const withTitleOrInfo = detailCandidates.find(m =>
+      m.querySelector('h1.DUwDvf, h1.fontHeadlineLarge, [data-attrid="title"] h1, button[data-item-id="address"], button[data-item-id*="phone"]')
+    );
+    return withTitleOrInfo || detailCandidates[detailCandidates.length - 1];
+  }
+
+  function readCurrentTitleText(scopePanel = null) {
+    const panel = scopePanel || getDetailMainPanel();
+    if (!panel) return '';
+    // Solo selectores de título real de negocio (NUNCA h1.kpih0e "Patrocinado" ni "Resultados")
+    const detailTitleCss = ['h1.DUwDvf', 'h1.fontHeadlineLarge', '[data-attrid="title"] h1'];
+    for (const s of detailTitleCss) {
+      const el = panel.querySelector(s);
+      const txt = el?.innerText?.trim() || '';
+      if (txt && !/^(patrocinado|sponsored|resultados|results)$/i.test(txt)) return txt;
     }
+    const aria = (panel.getAttribute('aria-label') || '').trim();
+    if (aria && !/^(resultados|results|patrocinado|sponsored)/i.test(aria)) return aria;
     return '';
   }
 
@@ -353,37 +405,46 @@
     return na === nb || na.includes(nb) || nb.includes(na);
   }
 
-  async function getUpdatedTitleText(prevTitle, expectedLabel, timeout = 8000) {
+  async function waitForOpenedBusinessPanel(prevTitle, prevUrl, expectedLabel, expectedKey = '', timeout = 7500) {
     const t0 = Date.now();
     const normExpected = normalizeTitleCompare(expectedLabel);
     const normPrev = normalizeTitleCompare(prevTitle);
 
     while (Date.now() - t0 < timeout) {
-      const cur = readCurrentTitleText();
-      if (cur) {
-        const normCur = normalizeTitleCompare(cur);
-        // 1. Si coincide con el negocio que acabamos de cliquear -> ¡abrió bien!
-        if (normExpected && titlesMatch(normCur, normExpected)) {
-          return cur;
+      const panel = getDetailMainPanel(expectedLabel);
+      const curTitle = panel ? readCurrentTitleText(panel) : '';
+      const curUrl = window.location.href;
+      const urlChanged = Boolean(prevUrl && curUrl !== prevUrl && curUrl.includes('/maps/place/'));
+      const keyInUrl = Boolean(expectedKey && !expectedKey.startsWith('lbl:') && !expectedKey.startsWith('slug:') && curUrl.toLowerCase().includes(expectedKey.toLowerCase()));
+
+      if (panel && curTitle) {
+        const normCur = normalizeTitleCompare(curTitle);
+        // 1. Coincide exactamente con el negocio cliqueado o su CID está en la URL
+        if ((normExpected && titlesMatch(normCur, normExpected)) || keyInUrl) {
+          return { panel, title: curTitle };
         }
-        // 2. Si cambió respecto al título anterior (y no es un header genérico de resultados) -> ¡abrió bien!
-        if (normPrev && normCur !== normPrev && !/^resultados$|^results$/i.test(normCur)) {
-          return cur;
+        // 2. Cambió el título del panel de detalle respecto al anterior (y no es header genérico)
+        if (normPrev && normCur !== normPrev && !/^(resultados|results|patrocinado|sponsored)$/i.test(normCur)) {
+          return { panel, title: curTitle };
         }
-        // 3. Si no había panel abierto antes y ya apareció un título válido
-        if (!normPrev && !/^resultados$|^results$/i.test(normCur)) {
-          return cur;
+        // 3. No había panel de detalle abierto antes y ahora sí apareció uno válido
+        if (!normPrev && !/^(resultados|results|patrocinado|sponsored)$/i.test(normCur)) {
+          return { panel, title: curTitle };
+        }
+        // 4. La URL cambió al nuevo lugar y el panel cargó un título válido
+        if (urlChanged && !/^(resultados|results|patrocinado|sponsored)$/i.test(normCur)) {
+          return { panel, title: curTitle };
         }
       }
-      await delay(180);
+      await delay(160);
     }
 
-    // Si expiró el timeout y sigue mostrando exactamente la tarjeta anterior, NO aceptar panel viejo: lanzar error para reintentar
-    const lastCur = readCurrentTitleText();
-    if (lastCur && normExpected && titlesMatch(lastCur, normExpected)) {
-      return lastCur;
+    const lastPanel = getDetailMainPanel(expectedLabel);
+    const lastTitle = lastPanel ? readCurrentTitleText(lastPanel) : '';
+    if (lastPanel && lastTitle && normExpected && titlesMatch(lastTitle, normExpected)) {
+      return { panel: lastPanel, title: lastTitle };
     }
-    throw new Error(`La tarjeta "${expectedLabel || 'desconocida'}" no se abrió (el panel seguía en "${lastCur || 'vacío'}")`);
+    throw new Error(`La tarjeta "${expectedLabel || 'desconocida'}" no abrió el panel de detalle (panel actual: "${lastTitle || 'ninguno'}")`);
   }
 
   /* ───── Scroll inteligente recolectando PlaceKeys únicos hasta el fondo ───── */
@@ -575,11 +636,11 @@
     }
   }
 
-  async function extractFromCurrentMainPanel(target, kw, loc, zoneMeta = {}) {
-    const main = document.querySelector('[role="main"]');
-    if (!main) throw new Error('Panel principal no disponible');
+  async function extractFromCurrentMainPanel(target, kw, loc, zoneMeta = {}, explicitPanel = null) {
+    const main = explicitPanel || getDetailMainPanel(target.label || '');
+    if (!main) throw new Error('Panel de detalle del negocio no disponible');
 
-    const titleText = readCurrentTitleText() || target.label || '';
+    const titleText = readCurrentTitleText(main) || target.label || '';
     if (!titleText) throw new Error('Título de ficha vacío');
 
     const rawWebHref = getHref(WEB_CSS, WEB_XP, main);
@@ -683,50 +744,85 @@
     return lead;
   }
 
-  function clickCardReliably(anchor, attempt = 0) {
-    try {
-      anchor.focus({ preventScroll: true });
-    } catch {}
-    if (attempt === 0) {
-      anchor.click();
-      return;
-    }
-    // En reintentos, disparar eventos de puntero completos sobre el enlace y su tarjeta contenedora
-    const targetEl = attempt === 1 ? anchor : (anchor.closest('[role="article"]') || anchor);
-    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(evType => {
+  function dispatchRealClickSequence(el) {
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const clientX = Math.round(rect.left + Math.max(4, rect.width / 2));
+    const clientY = Math.round(rect.top + Math.max(4, rect.height / 2));
+    const opts = { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX, clientY };
+    try { el.focus({ preventScroll: true }); } catch {}
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(evType => {
       try {
-        targetEl.dispatchEvent(new MouseEvent(evType, { bubbles: true, cancelable: true, view: window }));
+        const Ev = evType.startsWith('pointer') && typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
+        el.dispatchEvent(new Ev(evType, opts));
       } catch {}
     });
+    try {
+      el.click();
+    } catch {
+      try { el.dispatchEvent(new MouseEvent('click', opts)); } catch {}
+    }
+  }
+
+  function clickCardReliably(anchor, attempt = 0) {
+    const article = anchor.closest('[role="article"]');
+    if (attempt === 0) {
+      dispatchRealClickSequence(anchor);
+      return;
+    }
+    if (attempt === 1) {
+      const titleNode = article?.querySelector('.qBF1Pd, .fontHeadlineSmall, .NrDZNb');
+      dispatchRealClickSequence(titleNode || anchor);
+      if (titleNode) {
+        try { anchor.click(); } catch {}
+      }
+      return;
+    }
+    // Intento 3: clic directo sobre el contenedor [role="article"] y el enlace a.hfpxzc
+    dispatchRealClickSequence(article || anchor);
+    try { anchor.click(); } catch {}
   }
 
   async function openAndExtract(target, anchor, kw, loc, zoneMeta = {}, tries = 3) {
+    let activeAnchor = anchor;
     for (let at = 0; at < tries; at++) {
       if (checkStop()) return { status: 'stopped', lead: null };
       try {
+        // Re-adquirir el nodo si Google Maps lo recicló durante el scroll
+        if (!activeAnchor || !activeAnchor.isConnected) {
+          activeAnchor = await findLiveAnchorForTarget(target, activeSettings.direction);
+          if (!activeAnchor) throw new Error('Tarjeta desmontada del DOM');
+        }
+
         const prevTitle = readCurrentTitleText();
-        const expectedLabel = target.label || getCardLabelFromAnchor(anchor);
+        const prevUrl = window.location.href;
+        const expectedLabel = target.label || getCardLabelFromAnchor(activeAnchor);
 
-        // Centrar la tarjeta en el medio del feed para que nunca quede tapada por la barra de búsqueda o el HUD
-        anchor.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        await rwait();
-        paintCardBadge(anchor, 'active', at === 0 ? '⚡ Abriendo...' : `🔁 Reintento ${at + 1}...`);
-        clickCardReliably(anchor, at);
+        // Scroll instantáneo al centro del feed (evita race condition de behavior:'smooth' y evita barra superior/HUD)
+        activeAnchor.scrollIntoView({ behavior: 'auto', block: 'center' });
+        await delay(280);
+        paintCardBadge(activeAnchor, 'active', at === 0 ? '⚡ Abriendo...' : `🔁 Reintento ${at + 1}...`);
+        clickCardReliably(activeAnchor, at);
 
-        await waitForSel('[role="main"]', 12000);
-        const openedTitle = await getUpdatedTitleText(prevTitle, expectedLabel, 6500);
-        await delay(420);
+        const { panel: detailPanel, title: openedTitle } = await waitForOpenedBusinessPanel(
+          prevTitle,
+          prevUrl,
+          expectedLabel,
+          target.key,
+          7500
+        );
+        await delay(480);
 
         // Doble seguridad anti-panel viejo: si el título sigue igual al anterior y NO coincide con lo cliqueado, reintentar
         if (prevTitle && expectedLabel && titlesMatch(openedTitle, prevTitle) && !titlesMatch(expectedLabel, prevTitle)) {
           throw new Error(`Panel desactualizado: seguía abierto "${prevTitle}"`);
         }
 
-        const lead = await extractFromCurrentMainPanel(target, kw, loc, zoneMeta);
+        const lead = await extractFromCurrentMainPanel(target, kw, loc, zoneMeta, detailPanel);
 
         if (lead.businessStatus === 'permanently_closed') {
           sessionStats.discarded++;
-          paintCardBadge(anchor, 'discarded', '🚫 Cerrado');
+          paintCardBadge(activeAnchor, 'discarded', '🚫 Cerrado');
           log(`🚫 Cerrado permanentemente: ${lead.name}`, 'warn');
           return { status: 'closed', lead: null };
         }
@@ -734,7 +830,7 @@
         const fp = `${lead.name}|${lead.phone}|${lead.address}`.toLowerCase().trim();
         if (sentLeadFingerprints.has(fp)) {
           sessionStats.duplicates++;
-          paintCardBadge(anchor, 'crm', '🔄 Duplicado');
+          paintCardBadge(activeAnchor, 'crm', '🔄 Duplicado');
           return { status: 'duplicate', lead: null };
         }
         sentLeadFingerprints.add(fp);
@@ -745,7 +841,7 @@
         log(`⚠️ Intento ${at + 1}/${tries} sin abrir "${target.label || 'tarjeta'}": ${e.message}`, 'warn');
         if (at === tries - 1) {
           sessionStats.errors++;
-          paintCardBadge(anchor, 'error', '⚠️ No abrió');
+          paintCardBadge(activeAnchor, 'error', '⚠️ No abrió');
           updateHud();
           return { status: 'open_failed', lead: null };
         }
@@ -1065,16 +1161,18 @@
     try {
       let hasCards = false;
       try {
-        await waitFor(() => collectVisibleCardObjects().length > 0, 10000);
-        hasCards = true;
+        // Esperar al feed o a cualquier enlace de lugar (incluso si las primeras tarjetas visibles son Patrocinado)
+        await waitFor(() => Boolean(getFeed()) || document.querySelectorAll('a[href*="/maps/place/"]').length > 0, 10000);
+        hasCards = Boolean(getFeed()) || collectVisibleCardObjects().length > 0;
       } catch {
         // Verificar si Maps abrió directamente una ficha única en lugar del feed lateral
-        const directMainTitle = readCurrentTitleText();
+        const directPanel = getDetailMainPanel();
+        const directMainTitle = directPanel ? readCurrentTitleText(directPanel) : '';
         if (directMainTitle && !getFeed() && !msg.searchQuery) {
           log(`📇 Ficha única detectada en pantalla: "${directMainTitle}"`, 'info');
           const singleLead = await extractFromCurrentMainPanel(
             { key: extractPlaceKey(window.location.href, directMainTitle), cleanUrl: window.location.href.split(/[?#]/)[0], label: directMainTitle },
-            kw, loc, zoneMeta
+            kw, loc, zoneMeta, directPanel
           );
           if (singleLead) {
             if (singleLead.address) summary.sampleAddresses.push(singleLead.address);
@@ -1086,7 +1184,7 @@
         } else if (msg.searchQuery || (kw && kw !== 'General')) {
           const q = msg.searchQuery || `${kw} en ${loc}`.trim();
           await doSearch(q);
-          await waitFor(() => collectVisibleCardObjects().length > 0, 20000);
+          await waitFor(() => Boolean(getFeed()) || collectVisibleCardObjects().length > 0, 20000);
           hasCards = true;
         }
       }
@@ -1438,7 +1536,7 @@
           try {
             updateHud(`Cola ${qIdx + 1}/${msg.queue.length}`, '#38bdf8', `Buscando: ${searchQuery}`, 'searching');
             await doSearch(searchQuery);
-            await waitFor(() => collectVisibleCardObjects().length > 0, 22000);
+            await waitFor(() => Boolean(getFeed()) || document.querySelectorAll('a[href*="/maps/place/"]').length > 0, 22000);
             await delay(1400);
 
             const summary = await processLoadedFeed({
@@ -1494,5 +1592,5 @@
     }
   });
 
-  log('🟢 NatoH GMaps Scraper Pro (rev-30) activo — Abajo→Arriba sin loops + Memoria CRM');
+  log('🟢 NatoH GMaps Scraper Pro (rev-32) activo — Panel [role="main"] exacto + Click real + Abajo→Arriba');
 })();

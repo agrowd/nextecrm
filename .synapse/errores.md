@@ -224,6 +224,14 @@ Este archivo documenta errores encontrados y sus soluciones para NO repetirlos.
 
 ---
 
+## ERR-27: Extensión Chrome no abría tarjetas / leía `[role="main"][0]` vacío en Google Maps (2026-12-09)
+**Síntoma:** La extensión no lograba abrir/leer las fichas de negocios en Google Maps (quedaba sin extraer datos o marcaba `⚠️ No abrió`).
+**Root Cause:** Google Maps renderiza **dos** nodos `[role="main"]`: `[0]` es el sidebar de resultados (con `h1` `"Resultados"` y `"Patrocinado"`, y 0 teléfonos/direcciones/webs) y `[1]` es el panel real del negocio (`aria-label="<Nombre>"`, `h1.DUwDvf`). `content.js` hacía `document.querySelector('[role="main"]')` (tomando siempre `[0]`), usaba `behavior: 'smooth'` antes de `.click()` sin esperar fin de animación, y `isSponsoredCard` podía bloquear el `waitFor` inicial cuando las primeras tarjetas eran patrocinadas.
+**Solución:** Implementado `getDetailMainPanel(expectedLabel)` que filtra cualquier `[role="main"]` que contenga `[role="feed"]` o `"Resultados"`, espera real `waitForOpenedBusinessPanel()` validando panel + `h1.DUwDvf` + cambio de URL, `scrollIntoView({ behavior: 'auto', block: 'center' })` + `dispatchRealClickSequence()` con coordenadas `clientX/clientY` y fallback por título `.qBF1Pd` / `[role="article"]`, y timeout de seguridad 15s en `sendBg()`.
+**Estado:** ✅ FIXED
+
+---
+
 ## ERR-01: `outside_business_hours` cuando estamos en horario (2026-02-05)
 **Síntoma:** Bot 1 muestra `⚠️ Rate limit alcanzado: outside_business_hours` a las 08:18 Argentina.
 **Root Cause:** `rateLimiter.js` funciones `getNextBusinessHour()` y `getSmartDelay()` usaban `new Date().getHours()` que retorna hora UTC del servidor, NO hora Argentina.
