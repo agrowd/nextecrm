@@ -581,3 +581,18 @@ El interceptor global `safeLog` (`server/index.js`) y el handler `socket.on('bot
 2. En `server/index.js`, `safeLog` y `socket.on('bot_log')` ahora transmiten en vivo por Socket.IO (`realtime_bot_log`) y se apoyan en los logs en disco de PM2 sin insertar cada `console.log` en MongoDB.
 3. En `server/models/Log.js`, se agregó un índice TTL de 24 horas (`expires: 86400`) en `timestamp` para que los logs explícitos del sistema se auto-purguen diariamente.
 **Estado:** ✅ FIXED
+
+---
+
+## ERR-31: `[comms] sendIq called before startComms` quemaba todos los leads nuevos a `manual_review` sin reiniciar el bot (2026-12-14)
+**Síntoma:**
+`nexte-bot1` figuraba `online` y conectado en el dashboard/PM2 dentro del horario laboral, pero no enviaba ningún mensaje; al raspar 77 negocios nuevos, todos desaparecían de `pending` en ~5 minutos quedando en `manual_review` mientras el bot volvía a imprimir `NO HAY LEADS DISPONIBLES`.
+**Root Cause:**
+1. Tras ~48h de inactividad en Chromium (`WhatsApp Web v2.3000.1057361855` -> actualización a `v2.3000.1058888057`), el socket interno de comunicaciones de WhatsApp Web quedó caído y tanto `client.isRegisteredUser()` como `client.getNumberId()` lanzaban `[comms] sendIq called before startComms` (308 errores = 4 intentos × 77 leads).
+2. En `bot/services/whatsappChecker.js` (`quickVerify`), ambos bloques `catch` internos solo detectaban `detached` / `Target closed` / `Session closed` y **tragaban** `sendIq called before startComms`, volviendo inalcanzable el `catch` externo que intentaba manejar ese error y devolviendo falsamente `{ valid: false, method: 'quick_not_registered' }`.
+3. En `bot/index.js` (`sendMessageSequence`), cualquier resultado distinto de `session_dead` se marcaba directamente como `status: 'manual_review'`, reseteando `consecutiveSessionDeadCount = 0` e impidiendo que saltara el Circuit Breaker de auto-recuperación en PM2.
+**Solución:**
+1. En `bot/services/whatsappChecker.js` (y sincronizado en `bot_1..4`), se agregó `isFatalSessionError(err)` (incluyendo `sendIq called before startComms`, `startComms`, `detached`, `Target closed`, `Session closed`, `Execution context was destroyed`, `Protocol error`, `browser has disconnected`) + pre-chequeo de `client.getState()` antes de `isRegisteredUser()` + devolución de `session_dead` inmediata en ambos `catch` internos y `quick_error_retry` cuando todos los intentos fallan por error/timeout.
+2. En `bot/index.js`, se agregó listener `change_state`, protección en `sendMessageSequence` para que `session_dead` y `quick_error_retry` devuelvan el lead a `pending` sin quemarlo a `manual_review`, reset de `lastProcessedLead`/`consecutiveAttempts` en `session_dead` (evitando falsos "stuck lead" → `contacted`), y escalado a `SESSION_DEAD` si falla el envío del Mensaje 1 por comms caído.
+3. Desplegado en VPS (`rascafull-crm`), reiniciado `nexte-bot1` limpiamente (actualizó a WA Web `v2.3000.1058888057`), restaurados los 77 leads de hoy a `pending` y verificado envío real en vivo con `QuickVerify: quick_verified` + `ACK: 2`.
+**Estado:** ✅ FIXED

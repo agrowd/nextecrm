@@ -328,11 +328,49 @@ class WhatsAppChecker {
   /**
    * Verificación rápida sin envío de mensajes con estrategia Robust-Retry
    */
+  isFatalSessionError(err) {
+    const msg = (err && err.message ? String(err.message) : String(err || '')).toLowerCase();
+    return (
+      msg.includes('detached') ||
+      msg.includes('target closed') ||
+      msg.includes('session closed') ||
+      msg.includes('execution context was destroyed') ||
+      msg.includes('protocol error') ||
+      msg.includes('sendiq called before startcomms') ||
+      msg.includes('startcomms') ||
+      msg.includes('browser has disconnected')
+    );
+  }
+
+  /**
+   * Verificación rápida de existencia en WhatsApp (sin enviar mensajes)
+   */
   async quickVerify(phoneNumber) {
     try {
+      // 0. Pre-chequeo de estado real de WhatsApp Web antes de tocar leads
+      if (this.client && typeof this.client.getState === 'function') {
+        try {
+          const waState = await Promise.race([
+            this.client.getState(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('STATE_TIMEOUT')), 3000))
+          ]);
+          if (waState && ['UNPAIRED', 'UNPAIRED_IDLE', 'CONFLICT', 'UNLAUNCHED', 'TIMEOUT'].includes(waState)) {
+            console.error(`      🔥 [quickVerify] Estado de WhatsApp no operativo (${waState}). Abortando sin quemar lead.`);
+            return { valid: false, method: 'session_dead', error: `WA_STATE_${waState}` };
+          }
+        } catch (stateErr) {
+          if (this.isFatalSessionError(stateErr)) {
+            console.error(`      🔥 [quickVerify] SESIÓN/COMMS MUERTA en getState: ${stateErr.message}`);
+            return { valid: false, method: 'session_dead', error: stateErr.message };
+          }
+        }
+      }
+
       // Estrategia 1: isRegisteredUser con Reintentos (Flaky en algunas versiones)
       let isRegistered = false;
       let attempts = 0;
+      let errorAttempts = 0;
+      let lastErrorMsg = '';
       const maxAttempts = 3; // Aumentado a 3 intentos
 
       while (attempts < maxAttempts) {
@@ -351,18 +389,21 @@ class WhatsAppChecker {
 
         } catch (err) {
           attempts++;
-          console.log(`      ⚠️ Falló isRegisteredUser (${phoneNumber}) intento ${attempts}: ${err.message}`);
+          errorAttempts++;
+          lastErrorMsg = err.message || String(err);
+          console.log(`      ⚠️ Falló isRegisteredUser (${phoneNumber}) intento ${attempts}: ${lastErrorMsg}`);
 
-          // 🔥 DETECCIÓN INMEDIATA: Solo si es error crítico de protocolo
-          if (err.message.includes('detached') || err.message.includes('Target closed') || err.message.includes('Session closed')) {
-            console.error(`      🔥 [quickVerify] SESIÓN MUERTA en isRegisteredUser: ${err.message}`);
-            return { valid: false, method: 'session_dead', error: err.message };
+          // 🔥 DETECCIÓN INMEDIATA: Sesión muerta o socket comms caído ([comms] sendIq called before startComms)
+          if (this.isFatalSessionError(err)) {
+            console.error(`      🔥 [quickVerify] SESIÓN/COMMS MUERTA en isRegisteredUser: ${lastErrorMsg}`);
+            return { valid: false, method: 'session_dead', error: lastErrorMsg };
           }
           if (attempts < maxAttempts) await this.sleep(1500);
         }
       }
 
       // Estrategia 2: Fallback a getNumberId (Más costoso pero más seguro)
+      let getNumberIdErrored = false;
       if (!isRegistered) {
         console.log(`      ⚠️ isRegisteredUser dio false para ${phoneNumber}, probando getNumberId...`);
         try {
@@ -374,14 +415,22 @@ class WhatsAppChecker {
             console.log(`      ❌ getNumberId devolvió null.`);
           }
         } catch (e) {
-          console.log(`      ❌ getNumberId también falló: ${e.message}`);
-          if (e.message.includes('detached') || e.message.includes('Target closed')) {
-            return { valid: false, method: 'session_dead', error: e.message };
+          getNumberIdErrored = true;
+          lastErrorMsg = e.message || String(e);
+          console.log(`      ❌ getNumberId también falló: ${lastErrorMsg}`);
+          if (this.isFatalSessionError(e)) {
+            console.error(`      🔥 [quickVerify] SESIÓN/COMMS MUERTA en getNumberId: ${lastErrorMsg}`);
+            return { valid: false, method: 'session_dead', error: lastErrorMsg };
           }
         }
       }
 
       if (!isRegistered) {
+        // Si TODOS los intentos fallaron con error/timeout (nunca devolvió false limpio), NO marcar el lead como inválido
+        if (errorAttempts === maxAttempts && getNumberIdErrored) {
+          console.log(`      ⚠️ Todos los checks fallaron con error (${lastErrorMsg}) — reintento seguro sin quemar lead.`);
+          return { valid: false, method: 'quick_error_retry', error: lastErrorMsg };
+        }
         console.log(`      ❌ Fallaron todos los métodos de verificación para ${phoneNumber}.`);
         return { valid: false, method: 'quick_not_registered' };
       }
@@ -395,15 +444,15 @@ class WhatsAppChecker {
       };
 
     } catch (error) {
-      // 🛡️ MANEJO ESPECÍFICO DE ERROR: [comms] sendIq called before startComms
-      if (error.message.includes('sendIq called before startComms')) {
-        console.log(`      ⚠️ Error de conexión en quickVerify (${phoneNumber}) - Asumiendo desconexión temporal`);
-        return { valid: false, method: 'quick_error_retry', error: 'connection_error' };
+      // 🛡️ MANEJO ESPECÍFICO DE SESIÓN/COMMS MUERTA ([comms] sendIq called before startComms, detached, etc.)
+      if (this.isFatalSessionError(error)) {
+        console.error(`      🔥 [quickVerify] SESIÓN/COMMS MUERTA capturada en bloque externo (${phoneNumber}): ${error.message}`);
+        return { valid: false, method: 'session_dead', error: error.message };
       }
 
       // 🛡️ GENÉRICO
       console.error(`      ❌ Error no manejado en quickVerify: ${error.message}`);
-      return { valid: false, method: 'quick_error', error: error.message };
+      return { valid: false, method: 'quick_error_retry', error: error.message };
     }
   }
 

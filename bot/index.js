@@ -1082,6 +1082,13 @@ class WhatsAppBot {
       this.lastQr = null;
     });
 
+    this.client.on('change_state', (state) => {
+      console.log(`🔄 [${this.instanceId}] Cambio de estado WhatsApp Web: ${state}`);
+      if (['CONFLICT', 'UNPAIRED', 'UNPAIRED_IDLE', 'TIMEOUT'].includes(state)) {
+        this.log(`⚠️ Estado WhatsApp degradado: ${state}`, 'warn');
+      }
+    });
+
     this.client.on('disconnected', async (reason) => {
       console.log('🔌 WhatsApp desconectado:', reason);
       this.isReady = false;
@@ -1460,8 +1467,10 @@ class WhatsAppBot {
         if (result && !result.success) {
           console.log(`⚡ Lead ${lead.name} no procesado exitosamente (${result.reason}) - pasando inmediatamente al siguiente`);
 
-          // 🔥 CIRCUIT BREAKER: Si detectamos SESSION_DEAD, parar el loop
+          // 🔥 CIRCUIT BREAKER: Si detectamos SESSION_DEAD, parar el loop y NO quemar contador del lead
           if (result.reason === 'session_dead') {
+            this.lastProcessedLead = null;
+            this.consecutiveAttempts = 0;
             this.consecutiveSessionDeadCount = (this.consecutiveSessionDeadCount || 0) + 1;
             console.error(`🔥 SESSION_DEAD consecutivo #${this.consecutiveSessionDeadCount}`);
 
@@ -1725,12 +1734,20 @@ class WhatsAppBot {
       console.log(`      ℹ️ Resultado QuickVerify:`, JSON.stringify(quickCheck));
 
       if (!quickCheck.valid) {
-        // 🔥 DETECCIÓN DE SESIÓN MUERTA: No marcar leads como inválidos si el browser crasheó
+        // 🔥 DETECCIÓN DE SESIÓN/COMMS MUERTA: No marcar leads como inválidos si el browser o socket comms cayó
         if (quickCheck.method === 'session_dead') {
-          console.error(`      🔥 SESIÓN MUERTA detectada en QuickVerify. NO marcando lead como inválido.`);
+          console.error(`      🔥 SESIÓN/COMMS MUERTA detectada en QuickVerify. Devolviendo lead a 'pending' sin quemarlo.`);
           console.error(`      🔥 Error: ${quickCheck.error}`);
-          this.log(`🔥 Sesión muerta detectada durante QuickVerify. Abortando procesamiento.`, 'error');
+          this.log(`🔥 Sesión/Comms caído detectado en QuickVerify (${quickCheck.error}). Auto-recuperando...`, 'error');
           throw new Error(`SESSION_DEAD: ${quickCheck.error}`);
+        }
+        // 🛡️ ERROR TRANSITORIO DE VERIFICACIÓN (timeouts/red): Devolver lead a 'pending' sin marcar manual_review
+        if (quickCheck.method === 'quick_error_retry') {
+          console.warn(`      ⚠️ Error transitorio en QuickVerify (${quickCheck.error}). Devolviendo lead ${lead.name} a 'pending'.`);
+          await this.updateLeadStatus(lead._id || lead.id, 'pending', lead.name);
+          this.lastProcessedLead = null;
+          this.consecutiveAttempts = 0;
+          return { success: false, reason: 'quick_error_retry' };
         }
         // 🛡️ FIX FALSOS NEGATIVOS: isRegisteredUser es poco confiable con WhatsApp Business.
         // Paso 1: Revisar últimos 100 mensajes del chat para ver si ya le enviamos algo.
@@ -1894,6 +1911,9 @@ class WhatsAppBot {
               sentMessage = await this.client.sendMessage(whatsappFormat, message);
             } catch (retryErr) {
               console.error(`      ❌ Error fatal enviando mensaje ${i + 1}: ${retryErr.message}`);
+              if (actualMessagesSent === 0 && this.whatsappChecker && typeof this.whatsappChecker.isFatalSessionError === 'function' && this.whatsappChecker.isFatalSessionError(retryErr)) {
+                throw new Error(`SESSION_DEAD: ${retryErr.message}`);
+              }
               throw retryErr;
             }
           }

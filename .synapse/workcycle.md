@@ -1,6 +1,22 @@
 # 🔄 WORK CYCLE LOG
 
-## Current Session: 2026-11-26 (09:33 Argentina)
+## Current Session: 2026-12-14 (10:12 Argentina)
+- **Objective:** Diagnosticar y solucionar por qué `nexte-bot1` no enviaba mensajes estando conectado y en horario, incluyendo después de raspar nuevos negocios.
+- **Status:** ✅ FIXED, DEPLOYED TO VPS, 77 LEADS RESTORED & LIVE DELIVERY VERIFIED
+- **Git Info:** master
+
+### 72. Fix Crítico de Comms Caído (`[comms] sendIq called before startComms`) que Quemaba Leads a `manual_review` (`ERR-31`)
+- **Diagnóstico en Vivo (VPS `rascafull-crm`):**
+  1. Al principio de la mañana la cola tenía `0` leads pendientes; tras raspar 77 negocios nuevos, `nexte-bot1` los procesó y en **todos** falló `isRegisteredUser()` y `getNumberId()` con `[comms] sendIq called before startComms` (308 errores = 4 × 77 leads), marcando los 77 leads válidos como `manual_review` porque los `catch` internos de `quickVerify()` tragaban el error sin disparar `SESSION_DEAD`.
+- **Solución Implementada (`bot/services/whatsappChecker.js`, `bot_1..4/services/whatsappChecker.js`, `bot/index.js`):**
+  1. `isFatalSessionError(err)` + pre-chequeo `client.getState()` en `quickVerify()`: cualquier fallo de `startComms` / `sendIq` / protocolo o estado degradado (`CONFLICT`/`UNPAIRED`/`TIMEOUT`) retorna `session_dead` inmediatamente sin quemar el lead. Si todos los intentos fallan con error/timeout, retorna `quick_error_retry`.
+  2. `bot/index.js`: `session_dead` y `quick_error_retry` devuelven siempre el lead a `pending` (nunca `manual_review`), resetean `consecutiveAttempts` para no marcar leads como `contacted` por falso atasco, escuchan `change_state`, y alimentan el Circuit Breaker (3 `SESSION_DEAD` → reinicio limpio automático en PM2 preservando sesión).
+- **Despliegue & Verificación Real en Producción:**
+  1. Archivos subidos al contenedor `rascafull-crm` (`/app/bot/`), `nexte-bot1` reiniciado limpiamente (cargó WhatsApp Web `v2.3000.1058888057` conectado como `+5491157351676`).
+  2. Restaurados los **77 leads** de hoy (`2026-12-14`) de `manual_review` → `pending`.
+  3. Confirmado en vivo en `nexte-bot1-out.log`: `QuickVerify: {"valid":true,"method":"quick_verified"}`, generación IA 4 mensajes y envío exitoso con `ACK: 2` y 0 errores.
+
+## Previous Session: 2026-11-26 (09:33 Argentina)
 - **Objective:** Diagnosticar y solucionar el error `HTTP 500` que mostraba el scraper de Chrome (`POST /ingest`) al intentar enviar determinados negocios de Google Maps.
 - **Status:** ✅ COMPLETED, SYNCHRONIZED & DEPLOYED TO VPS
 - **Git Info:** master
