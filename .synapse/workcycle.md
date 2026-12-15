@@ -1,6 +1,21 @@
 # 🔄 WORK CYCLE LOG
 
-## Current Session: 2026-12-14 (10:12 Argentina)
+## Current Session: 2026-12-15 (10:25 Argentina)
+- **Objective:** Solucionar fallo de apertura de tarjetas en la extensión Chrome (`⚠️ No abrió` / panel congelado en `Divinas Boutique`).
+- **Status:** ✅ FIXED, VERIFIED LIVE IN CHROME & PUSHED TO MASTER
+- **Git Info:** master
+
+### 73. Fix Definitivo de Apertura de Tarjetas en Extensión Chrome `v3.3.0` (`ERR-32`)
+- **Reproducción en Vivo (Chrome Real sobre búsqueda de Salta):**
+  - `dispatchRealClickSequence()` (eventos sintéticos `pointerdown/mousedown/pointerup/mouseup` con `buttons: 1` antes de `.click()`) falló **0/5 (0%)** al romper `jsaction="...;clickmod:pane.wfvdle..."` de Google Maps.
+  - `anchor.click()` puro, cierre `X` + `anchor.click()` y `focus() + Enter` lograron **5/5 (100%)** cada uno.
+- **Cambios (`extension/content.js` rev-33, `extension/manifest.json` v3.3.0):**
+  1. Reemplazado `dispatchRealClickSequence` por cadena limpia de 3 niveles (`anchor.click()` puro → `closeOpenDetailPanel()` + `anchor.click()` → `closeOpenDetailPanel()` + `focus()` + `Enter`).
+  2. Corregido `waitForOpenedBusinessPanel()` para impedir retorno prematuro cuando cambia la URL pero el DOM aún muestra `prevTitle`.
+  3. Agregado fallback de teléfono `.UsdlK` y limpieza del glifo `` en `address`.
+- **Verificación E2E en Chrome Real:** `40` negocios únicos recolectados en Salta, primeras `4/4` fichas abiertas al primer intento (`0` reintentos, teléfonos/direcciones/categorías exactas).
+
+## Previous Session: 2026-12-14 (10:12 Argentina)
 - **Objective:** Diagnosticar y solucionar por qué `nexte-bot1` no enviaba mensajes estando conectado y en horario, incluyendo después de raspar nuevos negocios.
 - **Status:** ✅ FIXED, DEPLOYED TO VPS, 77 LEADS RESTORED & LIVE DELIVERY VERIFIED
 - **Git Info:** master

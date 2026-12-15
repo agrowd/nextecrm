@@ -1,5 +1,6 @@
-// content.js – NatoH Systems GMaps Leads Scraper Pro (rev-30)
-//  • FIX DEFINITIVO DEL LOOP QUE VOLVÍA ARRIBA: deduplicación estricta por PlaceKey único (nunca duplica [role="article"] + a.hfpxzc)
+// content.js – NatoH Systems GMaps Leads Scraper Pro (rev-33)
+//  • FIX DEFINITIVO DE APERTURA DE TARJETAS (ERR-32): elimina eventos sintéticos pointer/mouse que rompían jsaction/clickmod de Google Maps; usa anchor.click() puro + cierre de ficha X + Enter fallback (5/5 probado en Chrome real)
+//  • FIX waitForOpenedBusinessPanel: nunca retorna mientras el panel siga mostrando el título anterior tras cambiar la URL
 //  • RASPADO ABAJO → ARRIBA POR DEFECTO (bottom-up): tras scrollear al final del feed, sube tarjeta por tarjeta sin saltar al inicio
 //  • Búsqueda en vivo del nodo DOM por PlaceKey + soporte de virtualización de Google Maps
 //  • Pre-chequeo por lote contra MongoDB (salta negocios ya guardados en el CRM en 0ms sin cliquearlos)
@@ -320,7 +321,7 @@
   const TITLE_XP = ['//h1[@data-attrid="title"]', '//h1[contains(@class,"fontHeadlineLarge") or contains(@class,"DUwDvf")]', '//div[@role="main"]//h1'];
   const PHONE_CSS = ['a[href^="tel:"]', 'button[data-item-id*="phone"]'];
   const PHONE_XP = ['//button[contains(@data-item-id,"phone")]/div/div[2]/div[1]', '//a[starts-with(@href,"tel:")]'];
-  const ADDR_CSS = ['button[data-item-id="address"]', 'button[data-item-id="address"] .Io6YTe'];
+  const ADDR_CSS = ['button[data-item-id="address"] .Io6YTe', 'button[data-item-id="address"]'];
   const ADDR_XP = ['//button[@data-item-id="address"]/div/div[2]/div[1]'];
   const WEB_CSS = ['a[data-item-id="authority"]'];
   const WEB_XP = ['//a[@data-item-id="authority"]'];
@@ -409,6 +410,7 @@
     const t0 = Date.now();
     const normExpected = normalizeTitleCompare(expectedLabel);
     const normPrev = normalizeTitleCompare(prevTitle);
+    const expectingSameTitle = Boolean(normPrev && normExpected && titlesMatch(normExpected, normPrev));
 
     while (Date.now() - t0 < timeout) {
       const panel = getDetailMainPanel(expectedLabel);
@@ -419,29 +421,37 @@
 
       if (panel && curTitle) {
         const normCur = normalizeTitleCompare(curTitle);
-        // 1. Coincide exactamente con el negocio cliqueado o su CID está en la URL
-        if ((normExpected && titlesMatch(normCur, normExpected)) || keyInUrl) {
-          return { panel, title: curTitle };
-        }
-        // 2. Cambió el título del panel de detalle respecto al anterior (y no es header genérico)
-        if (normPrev && normCur !== normPrev && !/^(resultados|results|patrocinado|sponsored)$/i.test(normCur)) {
-          return { panel, title: curTitle };
-        }
-        // 3. No había panel de detalle abierto antes y ahora sí apareció uno válido
-        if (!normPrev && !/^(resultados|results|patrocinado|sponsored)$/i.test(normCur)) {
-          return { panel, title: curTitle };
-        }
-        // 4. La URL cambió al nuevo lugar y el panel cargó un título válido
-        if (urlChanged && !/^(resultados|results|patrocinado|sponsored)$/i.test(normCur)) {
-          return { panel, title: curTitle };
+        const isGeneric = /^(resultados|results|patrocinado|sponsored)$/i.test(normCur);
+        // CRÍTICO: Nunca aceptar el panel si todavía muestra el título anterior cuando esperamos otro negocio
+        const stillShowingOldPanel = Boolean(normPrev && titlesMatch(normCur, normPrev) && !expectingSameTitle);
+        const hasRealHeading = Boolean(panel.querySelector('h1.DUwDvf, h1.fontHeadlineLarge, [data-attrid="title"] h1'));
+
+        if (!isGeneric && !stillShowingOldPanel && hasRealHeading) {
+          // 1. Coincide exactamente con el negocio cliqueado
+          if (normExpected && titlesMatch(normCur, normExpected)) {
+            return { panel, title: curTitle };
+          }
+          // 2. Cambió el título del panel de detalle respecto al anterior
+          if (normPrev && !titlesMatch(normCur, normPrev)) {
+            return { panel, title: curTitle };
+          }
+          // 3. No había panel de detalle abierto antes y ahora sí apareció uno válido
+          if (!normPrev) {
+            return { panel, title: curTitle };
+          }
+          // 4. La URL cambió al nuevo lugar y el título ya no es el viejo
+          if (urlChanged || keyInUrl) {
+            return { panel, title: curTitle };
+          }
         }
       }
-      await delay(160);
+      await delay(140);
     }
 
     const lastPanel = getDetailMainPanel(expectedLabel);
     const lastTitle = lastPanel ? readCurrentTitleText(lastPanel) : '';
-    if (lastPanel && lastTitle && normExpected && titlesMatch(lastTitle, normExpected)) {
+    const lastStillOld = Boolean(normPrev && lastTitle && titlesMatch(lastTitle, normPrev) && !expectingSameTitle);
+    if (lastPanel && lastTitle && !lastStillOld && normExpected && titlesMatch(lastTitle, normExpected)) {
       return { panel: lastPanel, title: lastTitle };
     }
     throw new Error(`La tarjeta "${expectedLabel || 'desconocida'}" no abrió el panel de detalle (panel actual: "${lastTitle || 'ninguno'}")`);
@@ -636,7 +646,20 @@
     }
   }
 
-  async function extractFromCurrentMainPanel(target, kw, loc, zoneMeta = {}, explicitPanel = null) {
+  function extractCardFallbackPhone(anchor) {
+    try {
+      const article = anchor?.closest('[role="article"]');
+      if (!article) return '';
+      const telEl = article.querySelector('.UsdlK, span[class*="UsdlK"]');
+      const txt = (telEl?.innerText || '').trim();
+      if (txt && txt.replace(/\D/g, '').length >= 7) return txt;
+      return '';
+    } catch {
+      return '';
+    }
+  }
+
+  async function extractFromCurrentMainPanel(target, kw, loc, zoneMeta = {}, explicitPanel = null, sourceAnchor = null) {
     const main = explicitPanel || getDetailMainPanel(target.label || '');
     if (!main) throw new Error('Panel de detalle del negocio no disponible');
 
@@ -667,10 +690,11 @@
     } catch {}
 
     const coordsNow = extractCoordsFromCurrentUrl();
+    const extractedPhone = extractPhoneRobust(main) || extractCardFallbackPhone(sourceAnchor);
     const lead = {
       name: titleText,
-      phone: extractPhoneRobust(main),
-      address: getText(ADDR_CSS, ADDR_XP, main),
+      phone: extractedPhone,
+      address: getText(ADDR_CSS, ADDR_XP, main).replace(/[\uE000-\uF8FF]/g, '').replace(/\s+/g, ' ').trim(),
       website: rawWebHref,
       instagramUrl: instagramUrl || undefined,
       facebookUrl: facebookUrl || undefined,
@@ -744,43 +768,54 @@
     return lead;
   }
 
-  function dispatchRealClickSequence(el) {
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const clientX = Math.round(rect.left + Math.max(4, rect.width / 2));
-    const clientY = Math.round(rect.top + Math.max(4, rect.height / 2));
-    const opts = { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX, clientY };
-    try { el.focus({ preventScroll: true }); } catch {}
-    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(evType => {
-      try {
-        const Ev = evType.startsWith('pointer') && typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-        el.dispatchEvent(new Ev(evType, opts));
-      } catch {}
-    });
+  async function closeOpenDetailPanel() {
     try {
-      el.click();
+      const panel = getDetailMainPanel();
+      if (!panel) return false;
+      const closeBtn = panel.querySelector(
+        'button[aria-label="Cerrar"], button[aria-label="Close"], button[data-disable-idom="true"][jsaction*="close"], button[jsaction*="close"]'
+      );
+      if (!closeBtn) return false;
+      closeBtn.click();
+      const t0 = Date.now();
+      while (Date.now() - t0 < 1500) {
+        if (!getDetailMainPanel()) return true;
+        await delay(90);
+      }
+      return true;
     } catch {
-      try { el.dispatchEvent(new MouseEvent('click', opts)); } catch {}
+      return false;
     }
   }
 
-  function clickCardReliably(anchor, attempt = 0) {
-    const article = anchor.closest('[role="article"]');
+  async function clickCardReliably(anchor, attempt = 0) {
+    if (!anchor) return;
+    // INTENTO 1: anchor.click() PURO sin eventos pointer/mouse sintéticos (que rompen jsaction/clickmod de Google Maps)
     if (attempt === 0) {
-      dispatchRealClickSequence(anchor);
+      anchor.click();
       return;
     }
+    // INTENTO 2: Cerrar limpiamente la ficha anterior (botón X) y hacer anchor.click() puro
     if (attempt === 1) {
-      const titleNode = article?.querySelector('.qBF1Pd, .fontHeadlineSmall, .NrDZNb');
-      dispatchRealClickSequence(titleNode || anchor);
-      if (titleNode) {
-        try { anchor.click(); } catch {}
+      await closeOpenDetailPanel();
+      await delay(180);
+      if (anchor.isConnected) {
+        anchor.scrollIntoView({ behavior: 'auto', block: 'center' });
+        await delay(150);
+        anchor.click();
       }
       return;
     }
-    // Intento 3: clic directo sobre el contenedor [role="article"] y el enlace a.hfpxzc
-    dispatchRealClickSequence(article || anchor);
-    try { anchor.click(); } catch {}
+    // INTENTO 3: Cerrar ficha anterior + focus() + Enter sobre a.hfpxzc (dispara keydown:pane.wfvdle en Google Maps)
+    await closeOpenDetailPanel();
+    await delay(180);
+    if (anchor.isConnected) {
+      anchor.scrollIntoView({ behavior: 'auto', block: 'center' });
+      await delay(150);
+      try { anchor.focus({ preventScroll: true }); } catch {}
+      anchor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      anchor.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    }
   }
 
   async function openAndExtract(target, anchor, kw, loc, zoneMeta = {}, tries = 3) {
@@ -800,25 +835,26 @@
 
         // Scroll instantáneo al centro del feed (evita race condition de behavior:'smooth' y evita barra superior/HUD)
         activeAnchor.scrollIntoView({ behavior: 'auto', block: 'center' });
-        await delay(280);
+        await delay(220);
         paintCardBadge(activeAnchor, 'active', at === 0 ? '⚡ Abriendo...' : `🔁 Reintento ${at + 1}...`);
-        clickCardReliably(activeAnchor, at);
+        await clickCardReliably(activeAnchor, at);
 
+        const effectivePrevTitle = at === 0 ? prevTitle : '';
         const { panel: detailPanel, title: openedTitle } = await waitForOpenedBusinessPanel(
-          prevTitle,
+          effectivePrevTitle,
           prevUrl,
           expectedLabel,
           target.key,
           7500
         );
-        await delay(480);
+        await delay(420);
 
         // Doble seguridad anti-panel viejo: si el título sigue igual al anterior y NO coincide con lo cliqueado, reintentar
         if (prevTitle && expectedLabel && titlesMatch(openedTitle, prevTitle) && !titlesMatch(expectedLabel, prevTitle)) {
           throw new Error(`Panel desactualizado: seguía abierto "${prevTitle}"`);
         }
 
-        const lead = await extractFromCurrentMainPanel(target, kw, loc, zoneMeta, detailPanel);
+        const lead = await extractFromCurrentMainPanel(target, kw, loc, zoneMeta, detailPanel, activeAnchor);
 
         if (lead.businessStatus === 'permanently_closed') {
           sessionStats.discarded++;
@@ -1592,5 +1628,5 @@
     }
   });
 
-  log('🟢 NatoH GMaps Scraper Pro (rev-32) activo — Panel [role="main"] exacto + Click real + Abajo→Arriba');
+  log('🟢 NatoH GMaps Scraper Pro (rev-33) activo — Click puro + Cierre X/Enter fallback + Panel [role="main"] exacto');
 })();

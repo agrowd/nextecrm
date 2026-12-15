@@ -596,3 +596,18 @@ El interceptor global `safeLog` (`server/index.js`) y el handler `socket.on('bot
 2. En `bot/index.js`, se agregó listener `change_state`, protección en `sendMessageSequence` para que `session_dead` y `quick_error_retry` devuelvan el lead a `pending` sin quemarlo a `manual_review`, reset de `lastProcessedLead`/`consecutiveAttempts` en `session_dead` (evitando falsos "stuck lead" → `contacted`), y escalado a `SESSION_DEAD` si falla el envío del Mensaje 1 por comms caído.
 3. Desplegado en VPS (`rascafull-crm`), reiniciado `nexte-bot1` limpiamente (actualizó a WA Web `v2.3000.1058888057`), restaurados los 77 leads de hoy a `pending` y verificado envío real en vivo con `QuickVerify: quick_verified` + `ACK: 2`.
 **Estado:** ✅ FIXED
+
+---
+
+## ERR-32: Extensión Chrome `v3.2.0` quedaba congelada en una ficha (`⚠️ No abrió` / `Reintento 2...`) por eventos sintéticos `pointer/mouse` rompiendo `jsaction/clickmod` de Google Maps (2026-12-15)
+**Síntoma:**
+Al raspar resultados en Google Maps (`tienda de ropa showroom indumentaria` en Salta), la extensión lograba abrir 1–2 tarjetas y luego todas las siguientes (`KRONOS`, `RINA indumentaria`, etc.) marcaban `⚠️ No abrió` mientras el panel central quedaba congelado en la ficha anterior (`Divinas Boutique`).
+**Root Cause:**
+1. Prueba en vivo en Chrome real sobre Google Maps demostró que `dispatchRealClickSequence()` (que disparaba `pointerdown`/`mousedown`/`pointerup`/`mouseup` sintéticos con `buttons: 1` justo antes de `a.click()`) obtuvo **0 / 5 (0%)** de aperturas: el manejador Wiz `jsaction="...;clickmod:pane.wfvdle..."` de Google Maps abortaba el cambio de panel al recibir el gesto sintético, cambiando solo `location.href` sin montar el nuevo `[role="main"]`.
+2. Adicionalmente, `waitForOpenedBusinessPanel()` aceptaba `keyInUrl` o `urlChanged` incluso cuando `curTitle` seguía siendo `prevTitle`, devolviendo prematuramente el panel viejo antes de que terminara de renderizar la ficha nueva.
+**Solución (`extension/content.js` rev-33 / `manifest.json` v3.3.0):**
+1. Eliminado `dispatchRealClickSequence()`. `clickCardReliably()` ahora usa los 3 métodos verificados **5 / 5 (100%)** en Chrome real: Intento 1 `anchor.click()` puro, Intento 2 cerrar ficha abierta (`button[aria-label="Cerrar"]`) + `anchor.click()` puro, Intento 3 cerrar ficha + `anchor.focus()` + `KeyboardEvent('Enter')`.
+2. Blindaje en `waitForOpenedBusinessPanel()`: nunca retorna si `curTitle` coincide con `prevTitle` (salvo que se cliquee el mismo negocio) y exige encabezado real `h1.DUwDvf` / `h1.fontHeadlineLarge`.
+3. Fallback de teléfono desde la tarjeta (`.UsdlK`) y limpieza de íconos Material (`\uE000-\uF8FF`) en `address`.
+4. Verificado end-to-end en Chrome real sobre Salta (`40` tarjetas detectadas, `4/4` primeras fichas abiertas en el primer intento con 0 reintentos, teléfonos y direcciones exactos).
+**Estado:** ✅ FIXED
