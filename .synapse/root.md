@@ -6,9 +6,9 @@
 - **VPS:** Debian Linux, Docker Compose, MongoDB Atlas
 
 ## 📌 Estado Global
-- **Current Phase:** Pipeline Multi-Agente con Memoria Persistente de Zonas GPS, Calificación Pre-Ingesta y Ofertas Especializadas a Medida
-- **Last Sync:** 2026-10-08 10:30 Argentina
-- **Pending:** Despliegue en VPS (`git pull`, rebuild sin caché y arranque del contenedor)
+- **Current Phase:** Pipeline Multi-Agente NatoH Systems + Módulo Comercial Independiente **NatoH Radar** & Segmentación **«Radar Buenos Aires»** (`D-57`, `D-58`, `D-59`)
+- **Last Sync:** 2026-12-28 20:40 Argentina
+- **Status:** Desplegado en VPS (`rascafull-crm`) con cero envíos automáticos para Radar y `nexte-bot1` intacto.
 
 ## Active Shards
 | Shard | Purpose |
@@ -30,6 +30,7 @@
 | Agente 3 (Estratega de Oferta) | `server/services/painAnalyzer.js` | Minería de fricciones operativas y generación del Dossier Comercial personalizado |
 | Agente 4 (Prospector Consultivo) | `bot/services/aiTextGenerator.js` | Generador de mensajes dinámicos no robóticos enfocados en la solución real requerida por el negocio |
 | Agente 5 (Copiloto Closer) | `server/services/closerCopilot.js` | Clasificador de intenciones en tiempo real y sugerencias de cierre de 1 clic en el CRM |
+| Módulo NatoH Radar (B2B) | `server/services/radarClassifier.js`, `server/services/radarMessageLibrary.js`, `server/routes/radarRoutes.js`, `crm-dashboard/radar.js` | Clasificación independiente `RADAR`/`SYSTEMS`/`BOTH`/`UNKNOWN`, biblioteca de mensajes de muestra y seguimiento comercial humano sin envíos automáticos en frío |
 | Central Server | `server/index.js` | API central, gestión de prospectos, WebSockets y endpoints de agentes |
 | Dashboard CRM | `crm-dashboard/` | Frontend unificado: chat en vivo, copiloto IA, previsualización de secuencia, dossiers y planificador GPS |
 | Bot 1 | `bot/` | Bot principal de WhatsApp (git master) |

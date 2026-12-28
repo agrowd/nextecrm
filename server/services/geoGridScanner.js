@@ -12,6 +12,16 @@ const ScannedZone = require('../models/ScannedZone');
 const Config = require('../models/Config');
 
 const PRESET_ZONES = {
+    buenos_aires_radar: {
+        name: '📡 Radar Buenos Aires (6 Zonas: CABA + GBA + La Plata + Interior PBA)',
+        province: 'CABA / Buenos Aires',
+        region: 'Radar Buenos Aires',
+        isGroup: true,
+        groupCities: ['caba', 'gba_norte', 'gba_oeste', 'gba_sur', 'la_plata', 'pba_interior'],
+        center: { lat: -34.6037, lng: -58.3816 },
+        bounds: { north: -33.300, south: -38.800, west: -62.400, east: -56.800 },
+        defaultZoom: 14
+    },
     caba: {
         name: 'CABA (Capital Federal)',
         province: 'CABA',
@@ -44,8 +54,16 @@ const PRESET_ZONES = {
         bounds: { north: -34.580, south: -34.700, west: -58.720, east: -58.530 },
         defaultZoom: 15
     },
+    la_plata: {
+        name: 'La Plata / Gran La Plata (City Bell, Gonnet, Berisso, Ensenada)',
+        province: 'Buenos Aires (La Plata)',
+        region: 'Buenos Aires',
+        center: { lat: -34.9205, lng: -57.9536 },
+        bounds: { north: -34.840, south: -34.970, west: -58.090, east: -57.860 },
+        defaultZoom: 15
+    },
     pba_interior: {
-        name: 'Provincia de Buenos Aires — Interior (La Plata, MdP, Bahía, Tandil)',
+        name: 'Provincia de Buenos Aires — Interior (MdP, Bahía Blanca, Tandil, Zárate, Junín)',
         province: 'Buenos Aires (Interior)',
         region: 'Pampa',
         center: { lat: -37.3217, lng: -59.1332 },
@@ -167,46 +185,57 @@ const GRANULAR_SUBZONES = [
     { id: 'caba_colegiales_chacarita', name: 'Colegiales / Chacarita (CABA)', city: 'caba', province: 'CABA', lat: -34.5778, lng: -58.4492, zoom: 16 },
     { id: 'caba_villa_crespo', name: 'Villa Crespo (CABA)', city: 'caba', province: 'CABA', lat: -34.5996, lng: -58.4396, zoom: 16 },
     { id: 'caba_flores_floresta', name: 'Flores / Floresta (CABA)', city: 'caba', province: 'CABA', lat: -34.6285, lng: -58.4633, zoom: 16 },
+    { id: 'caba_mataderos_pompeya', name: 'Mataderos / Nueva Pompeya / Villa Soldati Industrial (CABA)', city: 'caba', province: 'CABA', lat: -34.6552, lng: -58.4585, zoom: 14, radarIndustrial: true },
+    { id: 'caba_barracas_parque_patricios', name: 'Barracas / Parque Patricios / San Cristóbal Industrial (CABA)', city: 'caba', province: 'CABA', lat: -34.6395, lng: -58.3932, zoom: 15, radarIndustrial: true },
 
-    // ── GBA Zona Norte (8) ──
+    // ── GBA Zona Norte (10) ──
     { id: 'gba_vicente_lopez', name: 'Vicente López / Olivos (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.5105, lng: -58.4815, zoom: 15 },
+    { id: 'gba_munro_villa_martelli', name: 'Munro / Villa Martelli / Florida Industrial (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.5335, lng: -58.5220, zoom: 15, radarIndustrial: true },
     { id: 'gba_martinez', name: 'Martínez Centro (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.4882, lng: -58.5038, zoom: 15 },
     { id: 'gba_san_isidro', name: 'San Isidro Centro / Lomas (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.4708, lng: -58.5286, zoom: 15 },
     { id: 'gba_san_fernando', name: 'San Fernando Centro (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.4417, lng: -58.5582, zoom: 15 },
+    { id: 'gba_tigre_pacheco_industrial', name: 'Gral. Pacheco / El Talar / Don Torcuato Industrial (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.4628, lng: -58.6425, zoom: 14, radarIndustrial: true },
     { id: 'gba_nordelta_tigre', name: 'Nordelta / Tigre Centro (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.4018, lng: -58.6495, zoom: 15 },
-    { id: 'gba_pilar', name: 'Pilar Centro / Panamericana Km 50 (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.4587, lng: -58.9142, zoom: 15 },
+    { id: 'gba_pilar', name: 'Pilar Centro / Parque Industrial Panamericana (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.4587, lng: -58.9142, zoom: 14, radarIndustrial: true },
     { id: 'gba_escobar', name: 'Escobar / Ing. Maschwitz (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.3483, lng: -58.7927, zoom: 15 },
-    { id: 'gba_san_martin', name: 'San Martín / Villa Ballester (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.5750, lng: -58.5370, zoom: 15 },
+    { id: 'gba_san_martin', name: 'San Martín / Villa Ballester Industrial (GBA Norte)', city: 'gba_norte', province: 'Buenos Aires (GBA Norte)', lat: -34.5750, lng: -58.5370, zoom: 14, radarIndustrial: true },
 
-    // ── GBA Zona Sur (9) ──
+    // ── GBA Zona Sur (11) ──
     { id: 'gba_lomas_las_lomitas', name: 'Las Lomitas / Lomas de Zamora (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7644, lng: -58.4022, zoom: 16 },
     { id: 'gba_banfield_temperley', name: 'Banfield / Temperley (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7429, lng: -58.3935, zoom: 15 },
     { id: 'gba_quilmes_centro', name: 'Quilmes Centro (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7242, lng: -58.2526, zoom: 16 },
-    { id: 'gba_bernal_quilmes_oeste', name: 'Bernal / Quilmes Oeste (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7124, lng: -58.2815, zoom: 15 },
+    { id: 'gba_bernal_quilmes_oeste', name: 'Bernal / Quilmes Oeste Industrial (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7124, lng: -58.2815, zoom: 15, radarIndustrial: true },
     { id: 'gba_lanus_centro', name: 'Lanúsita / Lanús Oeste (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7067, lng: -58.3935, zoom: 16 },
     { id: 'gba_adrogue', name: 'Adrogué Centro (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7985, lng: -58.3920, zoom: 16 },
-    { id: 'gba_avellaneda', name: 'Avellaneda Centro / Mitre (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.6625, lng: -58.3647, zoom: 16 },
-    { id: 'gba_berazategui', name: 'Berazategui Centro (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7634, lng: -58.2116, zoom: 15 },
+    { id: 'gba_burzaco_parque_industrial', name: 'Parque Industrial Burzaco / Alte. Brown (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.8442, lng: -58.3878, zoom: 14, radarIndustrial: true },
+    { id: 'gba_avellaneda', name: 'Avellaneda Centro / Piñeyro Industrial (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.6625, lng: -58.3647, zoom: 15, radarIndustrial: true },
+    { id: 'gba_wilde_sarandi_avellaneda', name: 'Sarandí / Wilde / Dock Sud Industrial (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.6890, lng: -58.3320, zoom: 15, radarIndustrial: true },
+    { id: 'gba_berazategui', name: 'Berazategui Centro / Parque Industrial (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.7634, lng: -58.2116, zoom: 14, radarIndustrial: true },
     { id: 'gba_canning_ezeiza', name: 'Canning / Ezeiza (GBA Sur)', city: 'gba_sur', province: 'Buenos Aires (GBA Sur)', lat: -34.8624, lng: -58.5030, zoom: 15 },
 
-    // ── GBA Zona Oeste (6) ──
+    // ── GBA Zona Oeste (8) ──
     { id: 'gba_ramos_mejia', name: 'Ramos Mejía Centro (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6433, lng: -58.5647, zoom: 16 },
+    { id: 'gba_ciudadela_tablada', name: 'Ciudadela / La Tablada / Lomas del Mirador Industrial (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6632, lng: -58.5325, zoom: 14, radarIndustrial: true },
+    { id: 'gba_caseros_tres_de_febrero', name: 'Caseros / Tres de Febrero / Villa Bosch Industrial (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6025, lng: -58.5655, zoom: 14, radarIndustrial: true },
     { id: 'gba_castelar_ituzaingo', name: 'Castelar / Parque Leloir / Ituzaingó (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6512, lng: -58.6435, zoom: 15 },
-    { id: 'gba_moron_centro', name: 'Morón / Haedo (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6534, lng: -58.6198, zoom: 16 },
-    { id: 'gba_san_justo', name: 'San Justo Centro (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6778, lng: -58.5608, zoom: 15 },
+    { id: 'gba_moron_centro', name: 'Morón / Haedo Industrial (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6534, lng: -58.6198, zoom: 15, radarIndustrial: true },
+    { id: 'gba_san_justo', name: 'San Justo / La Matanza Industrial (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6778, lng: -58.5608, zoom: 14, radarIndustrial: true },
     { id: 'gba_merlo_moreno', name: 'Merlo / Moreno Centro (GBA Oeste)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.6615, lng: -58.7294, zoom: 15 },
     { id: 'gba_lujan', name: 'Luján Centro (Buenos Aires)', city: 'gba_oeste', province: 'Buenos Aires (GBA Oeste)', lat: -34.5703, lng: -59.1050, zoom: 15 },
 
-    // ── Interior Provincia de Buenos Aires (10) ──
-    { id: 'pba_la_plata_centro', name: 'La Plata Centro (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -34.9205, lng: -57.9536, zoom: 15 },
-    { id: 'pba_city_bell_gonnet', name: 'City Bell / Gonnet / La Plata Norte (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -34.8726, lng: -58.0468, zoom: 15 },
+    // ── La Plata / Gran La Plata (3) ──
+    { id: 'pba_la_plata_centro', name: 'La Plata Centro (La Plata)', city: 'la_plata', province: 'Buenos Aires (La Plata)', lat: -34.9205, lng: -57.9536, zoom: 14, radarIndustrial: true },
+    { id: 'pba_city_bell_gonnet', name: 'City Bell / Gonnet / Ringuelet (La Plata)', city: 'la_plata', province: 'Buenos Aires (La Plata)', lat: -34.8726, lng: -58.0468, zoom: 14, radarIndustrial: true },
+    { id: 'la_plata_berisso_ensenada', name: 'Berisso / Ensenada / Los Hornos Industrial (La Plata)', city: 'la_plata', province: 'Buenos Aires (La Plata)', lat: -34.9065, lng: -57.8965, zoom: 14, radarIndustrial: true },
+
+    // ── Interior Provincia de Buenos Aires (8) ──
     { id: 'pba_mdp_guemes', name: 'Mar del Plata — Paseo Güemes / Alem (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -38.0128, lng: -57.5378, zoom: 16 },
-    { id: 'pba_mdp_centro', name: 'Mar del Plata — Centro / Constitución (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -37.9977, lng: -57.5482, zoom: 15 },
-    { id: 'pba_bahia_blanca', name: 'Bahía Blanca Centro (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -38.7183, lng: -62.2663, zoom: 15 },
-    { id: 'pba_tandil', name: 'Tandil Centro (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -37.3288, lng: -59.1367, zoom: 15 },
-    { id: 'pba_zarate_campana', name: 'Zárate / Campana (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -34.1632, lng: -58.9592, zoom: 15 },
+    { id: 'pba_mdp_centro', name: 'Mar del Plata — Centro / Parque Industrial (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -37.9977, lng: -57.5482, zoom: 14, radarIndustrial: true },
+    { id: 'pba_bahia_blanca', name: 'Bahía Blanca Centro / Industrial (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -38.7183, lng: -62.2663, zoom: 14, radarIndustrial: true },
+    { id: 'pba_tandil', name: 'Tandil Centro / Parque Industrial (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -37.3288, lng: -59.1367, zoom: 14, radarIndustrial: true },
+    { id: 'pba_zarate_campana', name: 'Zárate / Campana Industrial (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -34.1632, lng: -58.9592, zoom: 14, radarIndustrial: true },
     { id: 'pba_junin', name: 'Junín Centro (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -34.5838, lng: -60.9433, zoom: 15 },
-    { id: 'pba_pergamino_san_nicolas', name: 'San Nicolás / Pergamino (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -33.3358, lng: -60.2252, zoom: 15 },
+    { id: 'pba_pergamino_san_nicolas', name: 'San Nicolás / Pergamino Industrial (Buenos Aires)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -33.3358, lng: -60.2252, zoom: 14, radarIndustrial: true },
     { id: 'pba_pinamar_carilo', name: 'Pinamar / Cariló / Villa Gesell (Costa Atlántica)', city: 'pba_interior', province: 'Buenos Aires (Interior)', lat: -37.1079, lng: -56.8615, zoom: 15 },
 
     // ── Córdoba (6) ──
@@ -300,8 +329,51 @@ const RUBROS_CATALOG = [
     // 4. GASTRONOMÍA Y COMERCIO (Carta QR Sin Comisiones + E-Commerce)
     { id: 'restaurantes', label: 'Restaurantes, Bares y Cafeterías', query: 'restaurante bar gastronomia', targetSolution: 'gastronomia_pedidos', priority: 9 },
     { id: 'mueblerias_deco', label: 'Mueblerías, Colchonerías y Decoración', query: 'muebleria fabrica de muebles decoracion', targetSolution: 'ecommerce', priority: 8 },
-    { id: 'indumentaria', label: 'Locales de Ropa, Calzado y Showrooms', query: 'tienda de ropa showroom indumentaria', targetSolution: 'ecommerce', priority: 7 }
+    { id: 'indumentaria', label: 'Locales de Ropa, Calzado y Showrooms', query: 'tienda de ropa showroom indumentaria', targetSolution: 'ecommerce', priority: 7 },
+
+    // 5. NATOH RADAR — PROVEEDORES B2B DEDICADOS (Aislados del envío automático de NatoH Systems)
+    {
+        id: 'radar_acero_inoxidable',
+        label: '📡 [Radar] Acero Inoxidable y Mesadas Industriales',
+        query: 'fabrica mesadas acero inoxidable gastronomico industrial',
+        targetSolution: 'natoh_radar',
+        productLine: 'radar',
+        radarNiche: 'acero_inoxidable',
+        priority: 10
+    },
+    {
+        id: 'radar_refrigeracion',
+        label: '📡 [Radar] Refrigeración Comercial y Cámaras Frigoríficas',
+        query: 'camaras frigorificas refrigeracion comercial industrial',
+        targetSolution: 'natoh_radar',
+        productLine: 'radar',
+        radarNiche: 'refrigeracion',
+        priority: 10
+    },
+    {
+        id: 'radar_equipamiento_gastronomico',
+        label: '📡 [Radar] Equipamiento Gastronómico y Cocinas Industriales',
+        query: 'equipamiento gastronomico cocinas industriales fabrica',
+        targetSolution: 'natoh_radar',
+        productLine: 'radar',
+        radarNiche: 'equipamiento_gastronomico',
+        priority: 10
+    }
 ];
+
+const RADAR_RUBRO_IDS = new Set(
+    RUBROS_CATALOG.filter(r => r.productLine === 'radar').map(r => r.id)
+);
+
+const RADAR_BA_CITY_IDS = ['caba', 'gba_norte', 'gba_oeste', 'gba_sur', 'la_plata', 'pba_interior'];
+
+function isRadarRubro(raw = '') {
+    const val = stripAccents(String(raw || ''));
+    if (!val) return false;
+    if (val === 'radar_all' || val.startsWith('radar_') || RADAR_RUBRO_IDS.has(val)) return true;
+    const mapped = mapKeywordSynonyms(val);
+    return RADAR_RUBRO_IDS.has(mapped);
+}
 
 const DEFAULT_SCRAPER_CONFIG = {
     customZones: [],
@@ -392,6 +464,10 @@ function inferLocalityFromAddresses(addresses = []) {
 function mapKeywordSynonyms(rawKw = '') {
     const k = cleanPrepositions(rawKw);
     if (!k) return '';
+    // Priorizar rubros dedicados NatoH Radar B2B antes de categorías genéricas
+    if (/acero\s+inoxidable|mesada[s]?\s+(de\s+)?acero|bacha[s]?\s+industrial|campana[s]?\s+(de\s+)?acero|amoblamiento\s+inoxidable|radar_acero_inoxidable/.test(k)) return 'radar_acero_inoxidable';
+    if (/camara[s]?\s+frigorific|refrigeraci[oó]n\s+(comercial|industrial)|heladera[s]?\s+(comercial|exhibidora)|frio\s+industrial|paneles?\s+frigorific|radar_refrigeracion/.test(k)) return 'radar_refrigeracion';
+    if (/equipamiento\s+gastronom|cocina[s]?\s+industrial|horno[s]?\s+(industrial|convect|gastronom)|freidora[s]?\s+industrial|maquinaria\s+(gastronom|panader)|radar_equipamiento_gastronomico/.test(k)) return 'radar_equipamiento_gastronomico';
     if (/odontolog|dental|dentist|ortodoncia|implantolog/.test(k)) return 'odontologia';
     if (/estetic|depilac|depilasion|laser|cosmetolog|spa|belleza/.test(k)) return 'estetica';
     if (/veterinar|pet\s*shop/.test(k)) return 'veterinarias';
@@ -739,6 +815,7 @@ class GeoGridScanner {
             name: val.name,
             province: val.province,
             region: val.region,
+            isGroup: Boolean(val.isGroup),
             center: val.center,
             defaultZoom: val.defaultZoom
         }));
@@ -786,28 +863,63 @@ class GeoGridScanner {
         }
         const excludeSet = new Set((excludeKeys || []).map(k => String(k).toLowerCase()));
 
+        const isRadarMode = preferredCity === 'buenos_aires_radar' || preferredRubro === 'radar_all' || isRadarRubro(preferredRubro);
+
         let candidateZones = merged.subZones.filter(z => z.enabled);
-        if (preferredCity && preferredCity !== 'all') {
+        if (preferredCity === 'buenos_aires_radar') {
+            candidateZones = candidateZones.filter(z => RADAR_BA_CITY_IDS.includes(z.city));
+        } else if (preferredCity && preferredCity !== 'all') {
             candidateZones = candidateZones.filter(z => z.city === preferredCity || z.id === preferredCity || stripAccents(z.province) === stripAccents(preferredCity));
+        } else if (isRadarMode) {
+            // Si el usuario filtró un rubro Radar sin elegir ciudad, priorizar las 6 zonas de Buenos Aires
+            const baZones = candidateZones.filter(z => RADAR_BA_CITY_IDS.includes(z.city));
+            if (baZones.length > 0) candidateZones = baZones;
         }
 
         let candidateRubros = merged.rubros.filter(r => r.enabled);
-        if (preferredRubro && preferredRubro !== 'all') {
+        if (preferredRubro === 'radar_all' || (preferredCity === 'buenos_aires_radar' && (!preferredRubro || preferredRubro === 'all'))) {
+            candidateRubros = candidateRubros.filter(r => r.productLine === 'radar');
+        } else if (preferredRubro && preferredRubro !== 'all') {
             candidateRubros = candidateRubros.filter(r => r.id === preferredRubro || r.query === preferredRubro);
+        } else {
+            // Modo NatoH Systems por defecto: excluir rubros exclusivos de Radar para no mezclar campañas
+            candidateRubros = candidateRubros.filter(r => r.productLine !== 'radar');
         }
 
         const effectiveZones = candidateZones.length > 0 ? candidateZones : merged.subZones;
-        const effectiveRubros = candidateRubros.length > 0 ? candidateRubros : merged.rubros;
+        const effectiveRubros = candidateRubros.length > 0 ? candidateRubros : merged.rubros.filter(r => (isRadarMode ? r.productLine === 'radar' : r.productLine !== 'radar'));
 
-        // Intercalar Provincias del Interior + GBA + Capital (no quedarse atascado solo en CABA!)
-        const customZ = effectiveZones.filter(z => z.isCustom);
-        const interiorZ = effectiveZones.filter(z => !z.isCustom && !['caba', 'gba_norte', 'gba_sur', 'gba_oeste'].includes(z.city));
-        const ambaZ = effectiveZones.filter(z => !z.isCustom && ['caba', 'gba_norte', 'gba_sur', 'gba_oeste'].includes(z.city));
-        const interleavedZones = [...customZ];
-        const maxLen = Math.max(interiorZ.length, ambaZ.length);
-        for (let i = 0; i < maxLen; i++) {
-            if (interiorZ[i]) interleavedZones.push(interiorZ[i]);
-            if (ambaZ[i]) interleavedZones.push(ambaZ[i]);
+        let interleavedZones = [];
+        if (isRadarMode) {
+            // Rotar balanceadamente por las 6 zonas de Radar Buenos Aires, priorizando corredores industriales
+            const byBaCity = new Map(RADAR_BA_CITY_IDS.map(c => [c, []]));
+            const extras = [];
+            for (const z of effectiveZones) {
+                if (byBaCity.has(z.city)) byBaCity.get(z.city).push(z);
+                else extras.push(z);
+            }
+            for (const arr of byBaCity.values()) {
+                arr.sort((a, b) => (b.radarIndustrial ? 1 : 0) - (a.radarIndustrial ? 1 : 0));
+            }
+            const maxBaLen = Math.max(...Array.from(byBaCity.values()).map(a => a.length), 0);
+            for (let i = 0; i < maxBaLen; i++) {
+                for (const cId of RADAR_BA_CITY_IDS) {
+                    const arr = byBaCity.get(cId);
+                    if (arr && arr[i]) interleavedZones.push(arr[i]);
+                }
+            }
+            interleavedZones.push(...extras);
+        } else {
+            // Intercalar Provincias del Interior + GBA + Capital (no quedarse atascado solo en CABA!)
+            const customZ = effectiveZones.filter(z => z.isCustom);
+            const interiorZ = effectiveZones.filter(z => !z.isCustom && !['caba', 'gba_norte', 'gba_sur', 'gba_oeste'].includes(z.city));
+            const ambaZ = effectiveZones.filter(z => !z.isCustom && ['caba', 'gba_norte', 'gba_sur', 'gba_oeste'].includes(z.city));
+            interleavedZones = [...customZ];
+            const maxLen = Math.max(interiorZ.length, ambaZ.length);
+            for (let i = 0; i < maxLen; i++) {
+                if (interiorZ[i]) interleavedZones.push(interiorZ[i]);
+                if (ambaZ[i]) interleavedZones.push(ambaZ[i]);
+            }
         }
 
         const sortedRubros = [...effectiveRubros].sort((a, b) => {
@@ -843,6 +955,8 @@ class GeoGridScanner {
                                 label: rubro.label,
                                 query: rubro.query,
                                 targetSolution: rubro.targetSolution,
+                                productLine: rubro.productLine || 'systems',
+                                radarNiche: rubro.radarNiche || null,
                                 isCustom: Boolean(rubro.isCustom),
                                 priority: rubro.priority || 8
                             },
@@ -872,9 +986,10 @@ class GeoGridScanner {
         const scannedRecords = await ScannedZone.find({}).lean();
         const scannedSet = new Set(scannedRecords.map(r => `${String(r.zoneId).toLowerCase()}::${String(r.keyword).toLowerCase()}`));
         const excludeSet = new Set((excludeKeys || []).map(k => String(k).toLowerCase()));
+        const isRadarMode = preferredCity === 'buenos_aires_radar' || preferredRubro === 'radar_all' || isRadarRubro(preferredRubro);
 
-        // 1. Priorizar Ruta IA de ChatGPT si está generada y coincide con el filtro del usuario
-        if (preferAiRoute) {
+        // 1. Priorizar Ruta IA de ChatGPT si está generada y coincide con el filtro del usuario (solo modo NatoH Systems)
+        if (preferAiRoute && !isRadarMode) {
             try {
                 const aiPlanDoc = await Config.findOne({ key: 'ai_route_plan' }).lean();
                 const route = aiPlanDoc?.value?.recommendedRoute;
@@ -945,9 +1060,11 @@ class GeoGridScanner {
                 rubro: first.rubro,
                 searchQuery: first.searchQuery,
                 googleMapsUrl: first.googleMapsUrl,
-                reason: first.zone.isCustom || first.rubro.isCustom
-                    ? `Objetivo personalizado configurado en CRM: "${first.rubro.label}" en ${first.zone.name}.`
-                    : `Zona virgen (${first.zone.province}): nunca se escaneó "${first.rubro.label}" en ${first.zone.name}.`,
+                reason: first.rubro.productLine === 'radar'
+                    ? `📡 Radar Buenos Aires (sin envío automático): "${first.rubro.label}" en ${first.zone.name}. Se guarda directo en NatoH Radar para revisión humana.`
+                    : (first.zone.isCustom || first.rubro.isCustom
+                        ? `Objetivo personalizado configurado en CRM: "${first.rubro.label}" en ${first.zone.name}.`
+                        : `Zona virgen (${first.zone.province}): nunca se escaneó "${first.rubro.label}" en ${first.zone.name}.`),
                 totalScannedCount: result.totalScannedCount,
                 totalPossibleCombinations: result.totalPossibleCombinations,
                 remainingVirginCount: result.totalVirgin,
@@ -1210,6 +1327,9 @@ const scannerInstance = new GeoGridScanner();
 scannerInstance.GRANULAR_SUBZONES = GRANULAR_SUBZONES;
 scannerInstance.RUBROS_CATALOG = RUBROS_CATALOG;
 scannerInstance.PRESET_ZONES = PRESET_ZONES;
+scannerInstance.RADAR_RUBRO_IDS = RADAR_RUBRO_IDS;
+scannerInstance.RADAR_BA_CITY_IDS = RADAR_BA_CITY_IDS;
+scannerInstance.isRadarRubro = isRadarRubro;
 scannerInstance.normalizeSlug = normalizeSlug;
 scannerInstance.buildGoogleMapsUrl = buildGoogleMapsUrl;
 

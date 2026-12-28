@@ -80,7 +80,7 @@ async function gatherFullDatabaseAnalytics({ Lead, ScannedZone, Config }) {
 
     const provinceStatsMap = new Map();
     for (const c of mergedCatalog.cities) {
-        if (c.id === 'custom') continue;
+        if (c.id === 'custom' || c.isGroup) continue;
         const prov = c.province || c.name;
         if (!provinceStatsMap.has(prov)) {
             provinceStatsMap.set(prov, {
@@ -206,7 +206,7 @@ function buildDiverseVirginCandidates(mergedCatalog, scannedZones, provinceScore
     const scannedSet = new Set(scannedZones.map(r => `${String(r.zoneId).toLowerCase()}::${String(r.keyword).toLowerCase()}`));
 
     const enabledZones = mergedCatalog.subZones.filter(z => z.enabled);
-    const enabledRubros = mergedCatalog.rubros.filter(r => r.enabled);
+    const enabledRubros = mergedCatalog.rubros.filter(r => r.enabled && r.productLine !== 'radar');
 
     // Priorizar rubros de altísimo ticket/encaje NatoH (y menos saturados en la BD actual)
     const rubroLeadCountMap = new Map(rubroScorecard.map(r => [r.rubroId, r.leadsTotal]));
@@ -223,7 +223,7 @@ function buildDiverseVirginCandidates(mergedCatalog, scannedZones, provinceScore
         byCity.get(z.city).push(z);
     }
 
-    const interiorCities = ['cordoba', 'santa_fe', 'mendoza', 'patagonia_norte', 'tucuman', 'pba_interior', 'salta_jujuy', 'entre_rios', 'nea', 'patagonia_sur', 'cuyo_norte', 'centro_norte'];
+    const interiorCities = ['cordoba', 'santa_fe', 'mendoza', 'patagonia_norte', 'tucuman', 'pba_interior', 'la_plata', 'salta_jujuy', 'entre_rios', 'nea', 'patagonia_sur', 'cuyo_norte', 'centro_norte'];
     const ambaCities = ['caba', 'gba_norte', 'gba_sur', 'gba_oeste', 'custom'];
 
     const cityOrder = preferredFocus === 'provinces_only'

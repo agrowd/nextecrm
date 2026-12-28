@@ -1,6 +1,39 @@
 # 🔄 WORK CYCLE LOG
 
-## Current Session: 2026-12-15 (10:25 Argentina)
+## Current Session: 2026-12-28 (20:32 Argentina)
+- **Objective:** Completar el catálogo de scraper B2B «Radar Buenos Aires» (3 rubros × 6 zonas BA) aislado de los bots de NatoH Systems, desplegar en VPS sin interrumpir `nexte-bot1` y construir la segmentación inicial en producción (cero envíos automáticos).
+- **Status:** ✅ IMPLEMENTED, VALIDATED (31/31 PASS) & DEPLOYING TO VPS
+- **Git Info:** master
+
+### 76. Catálogo Scraper «Radar Buenos Aires» (3 Rubros × 6 Zonas) + Firewall `/ingest`/`/next` + Deploy VPS (`D-59`)
+- **Cambios:**
+  1. `server/services/geoGridScanner.js` y `server/services/aiGeoStrategist.js`: agregados `buenos_aires_radar` (6 zonas BA), `la_plata`, corredores industriales B2B en CABA/GBA/La Plata/Interior PBA y los 3 rubros `radar_acero_inoxidable`, `radar_refrigeracion` y `radar_equipamiento_gastronomico` (`productLine: 'radar'`). Modo por defecto NatoH Systems excluye rubros Radar; modo `buenos_aires_radar` / `radar_*` rota balanceadamente por las 6 zonas de Buenos Aires priorizando corredores industriales.
+  2. `server/index.js`: firewall anti-mezcla en `GET /next` (`'radar.classification': { $ne: 'RADAR' }`) y clasificación + segmentación automática en `POST /ingest` para rubros Radar forzando siempre `botPaused: true` (0 envíos automáticos) y preservando proveedores B2B con teléfono fijo/web en `manual_review`.
+  3. `crm-dashboard/index.html`, `crm-dashboard/app.js` y `crm-dashboard/radar.js`: selectores de `Radar Buenos Aires (6 Zonas)` y `optgroup` de los 3 rubros Radar en el Planificador GPS + botón rápido **🔎 Buscar Proveedores BA en Maps** en la sub-pestaña «Radar Buenos Aires».
+- **Validación:** Sintaxis `node --check` 100% OK + **31/31** tests automatizados PASS (`16/16` `validateRadarModule.js` + `15/15` `validateRadarBuenosAires.js`, `0` envíos emitidos).
+
+### 75. Segmentación Independiente «Radar Buenos Aires» (`D-58`)
+- **Requerimiento:** Segmentación independiente «Radar Buenos Aires» reutilizando los leads existentes para proveedores de acero inoxidable, refrigeración comercial/industrial y equipamiento gastronómico en CABA y Provincia de Buenos Aires, con normalización de localidades en 6 zonas (`CABA`, `GBA Norte`, `GBA Oeste`, `GBA Sur`, `La Plata`, `Interior Bonaerense`), marcado de revisión ante ubicación o actividad indeterminada, distinción proveedor vs comprador potencial, deduplicación sin borrar leads originales, totales por rubro y zona, revisión, exportación CSV/JSON y cero envíos automáticos.
+- **Implementación:**
+  1. `server/services/radarBuenosAiresSegmenter.js`: normalizador exhaustivo de barrios de CABA, partidos de GBA Norte/Oeste/Sur, Gran La Plata e Interior Bonaerense (protegiendo avenidas tipo *Av. Córdoba* en CABA), detección de otras provincias (`FUERA_DE_ALCANCE`) y genéricos (`POR_REVISAR`), clasificación de segmento (`CALIFICADO_PROVEEDOR`, `EN_REVISION`, `COMPRADOR_OPORTUNIDAD`, `NO_APLICA`), deduplicación canónica y exportador CSV UTF-8 BOM.
+  2. `server/models/Lead.js` (`radar.buenosAiresSegment`) y `server/routes/radarRoutes.js` (`/api/radar/segments/buenos-aires/build`, `/summary`, `/leads`, `PATCH /leads/:id`, `/export?format=csv|json`).
+  3. `crm-dashboard/index.html` y `crm-dashboard/radar.js`: sub-pestaña **🗺️ Segmentación «Radar Buenos Aires»** con KPIs, matriz clickeable **Rubro × Zona**, tabla de revisión con cambio de zona/aprobación en vivo y exportación CSV/JSON.
+- **Validación:** `server/tests/validateRadarBuenosAires.js` (**12/12 pasadas**) + `validateRadarModule.js` (**15/15 pasadas**) + smoke test Chrome UI (`0` errores JS, `0` envíos automáticos).
+
+### 74. Módulo Comercial Independiente NatoH Radar (`D-57`)
+- **Análisis Previo (`C:\Users\Try Hard\Desktop\Nexte\natoh-radar`):** Revisados `README.md`, `src/lib/constants.ts`, `src/modules/pipeline/matcher.ts` y `src/app/page.tsx` (nichos activos de acero inoxidable, refrigeración comercial/industrial y equipamiento gastronómico; separación estricta hecho verificado vs. inferencia; primer contacto ofreciendo muestra gratuita).
+- **Implementación Aislada en `gmaps-leads-scraper` (cero impacto en NatoH Systems):**
+  1. **Modelo (`server/models/Lead.js`):** Subdocumento aislado `radar` + campo `description` + índices sobre `radar.classification`, `radar.commercialStatus`, `radar.niche`, `radar.confidence`. Reutiliza registros existentes sin duplicarlos ni alterar `Lead.status` ni `getNextLead()`.
+  2. **Clasificador Híbrido Reglas + IA (`server/services/radarClassifier.js`):** Identifica qué vende la empresa usando únicamente evidencia verificable (`name`, `category`, `description`, `website`, `webAudit.title`, `location`) y separa proveedores B2B (`RADAR`/`BOTH`) de compradores finales (`SYSTEMS`, ej. restaurantes/parrillas/supermercados/service doméstico) y casos sin información suficiente (`UNKNOWN`, `needsHumanReview: true`).
+  3. **Biblioteca Independiente de Mensajes y Cumplimiento (`server/services/radarMessageLibrary.js`):** Variantes para `acero_inoxidable`, `refrigeracion`, `equipamiento_gastronomico` y `servicios_relacionados` basadas en el primer contacto de muestra de Martin (sin vender suscripción ni precios en frío), personalización IA opcional sobre datos verificados, selector separado para `BOTH` y verificación de exclusiones (`contactOptOut`, etiquetas `no_responder`), duplicados y autorización.
+  4. **Rutas Autenticadas (`server/routes/radarRoutes.js` montado en `/api/radar` en `server/index.js`):** `GET /library`, `GET /leads`, `GET /metrics`, `POST /classify/:id`, `POST /classify-batch`, `POST /preview-message/:id`, `PATCH /leads/:id/tracking`, `POST /leads/:id/contact` (contacto individual humano con bloqueo `403`/`400`/`409` ante exclusión, `BOTH` sin elección, falta de autorización o duplicado).
+  5. **Sección CRM (`crm-dashboard/index.html`, `crm-dashboard/radar.js`, hook en `crm-dashboard/app.js`):** Nueva pestaña **NatoH Radar** en sidebar, 7 KPIs + conversión por rubro (`Pendiente`, `Revisado`, `Interesado`, `Demo agendada`, `Muestra entregada`, `Cliente`, `No interesado`), filtros por clasificación/nicho/ubicación/confianza/estado, tabla de revisión humana, modal con evidencia verificable, selector dual `BOTH`, vista previa de borrador y biblioteca de plantillas.
+- **Validación Ejecutada (`server/tests/validateRadarModule.js` + Smoke Test Chrome):**
+  - **15/15** pruebas unitarias y de integración Express pasadas (`0` fallidas, `0` comandos reales de WhatsApp emitidos).
+  - Smoke test en Chrome real de `#view-radar` y `#radarReviewModal` con **0 errores JS** en consola, botón de WhatsApp deshabilitado por defecto hasta autorización explícita.
+  - **Pendiente:** Confirmación del usuario antes de commitear/desplegar al VPS.
+
+## Previous Session: 2026-12-15 (10:25 Argentina)
 - **Objective:** Solucionar fallo de apertura de tarjetas en la extensión Chrome (`⚠️ No abrió` / panel congelado en `Divinas Boutique`).
 - **Status:** ✅ FIXED, VERIFIED LIVE IN CHROME & PUSHED TO MASTER
 - **Git Info:** master

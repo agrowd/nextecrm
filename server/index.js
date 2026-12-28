@@ -60,6 +60,9 @@ const fsSync = require('fs'); // Versión sincrónica para algunas operaciones
 const { exec, spawn } = require('child_process');
 require('dotenv').config();
 const websiteAuditor = require('./services/websiteAuditor');
+const { createRadarRouter } = require('./routes/radarRoutes');
+const { classifyLeadForRadar } = require('./services/radarClassifier');
+const { evaluateLeadForRadarBuenosAires } = require('./services/radarBuenosAiresSegmenter');
 originalConsoleLog('→ MONGODB_URI:', process.env.MONGODB_URI);
 
 // Función para loggear (con emisión a dashboard)
@@ -264,6 +267,7 @@ app.get('/next', async (req, res) => {
     const labelExclusion = {
       botPaused: { $ne: true },
       isQualified: { $ne: false },
+      'radar.classification': { $ne: 'RADAR' },
       $and: [
         {
           $or: [
@@ -440,23 +444,39 @@ app.post('/ingest', async (req, res) => {
       const catLower = (leadData.category || '').toLowerCase();
       const isJunkEntity = junkKeywords.some(k => nameLower.includes(k) || catLower.includes(k));
 
+      const rawWeb = (leadData.website || '').trim();
+      const isRadarIngest = Boolean(
+        leadData.productLine === 'radar' ||
+        leadData.targetSolution === 'natoh_radar' ||
+        (geoGridScanner.isRadarRubro && geoGridScanner.isRadarRubro(leadData.keyword || ''))
+      );
+
       // Determinar calificación del lead
       let isQualified = true;
       let qualificationReason = 'Móvil comercial verificado';
       let leadStatus = 'pending';
+      let countAsRadarAdded = false;
 
       if (leadData.businessStatus === 'permanently_closed') {
         isQualified = false;
         leadStatus = 'discarded';
         qualificationReason = 'Negocio cerrado permanentemente en Google Maps';
-      } else if (!phoneCheck.valid) {
-        isQualified = false;
-        leadStatus = 'discarded';
-        qualificationReason = phoneCheck.error || 'Sin teléfono móvil válido';
       } else if (isJunkEntity) {
         isQualified = false;
         leadStatus = 'discarded';
         qualificationReason = 'Entidad pública / no comercial';
+      } else if (!phoneCheck.valid) {
+        isQualified = false;
+        if (isRadarIngest && (rawPhone || rawWeb)) {
+          // Fábricas/proveedores B2B de Radar suelen publicar teléfono fijo o web:
+          // se conservan para revisión humana en NatoH Radar y NUNCA entran a la cola automática del bot.
+          leadStatus = 'manual_review';
+          qualificationReason = 'Proveedor B2B Radar (teléfono fijo/web — revisión humana, sin envío automático)';
+          countAsRadarAdded = true;
+        } else {
+          leadStatus = 'discarded';
+          qualificationReason = phoneCheck.error || 'Sin teléfono móvil válido';
+        }
       }
 
       const effectivePhone = phoneCheck.valid ? phoneCheck.formatted : rawPhone;
@@ -482,7 +502,6 @@ app.post('/ingest', async (req, res) => {
         continue;
       }
 
-      const rawWeb = (leadData.website || '').trim();
       const extClass = classifyExternalUrl ? classifyExternalUrl(rawWeb) : null;
       const hasWeb = !!(rawWeb.length > 0 && (!extClass || !extClass.isSocialOnly));
 
@@ -493,6 +512,32 @@ app.post('/ingest', async (req, res) => {
         hasWebsite: hasWeb,
         externalPlatform: leadData.externalPlatform || extClass?.externalPlatform || ''
       });
+
+      // Clasificación y segmentación automática sin IA externa para ingresos de rubros Radar B2B
+      // (Aislado: siempre con botPaused=true para garantizar 0 envíos automáticos en frío)
+      let initialRadarDoc = undefined;
+      let forceBotPaused = false;
+      if (isRadarIngest) {
+        try {
+          const radarCandidate = {
+            ...leadData,
+            phone: effectivePhone,
+            hasWebsite: hasWeb,
+            scannedZoneName: leadData.zoneName || leadData.location || ''
+          };
+          const radarResult = await classifyLeadForRadar(radarCandidate, { useAi: false });
+          const baSegment = evaluateLeadForRadarBuenosAires({ ...radarCandidate, radar: radarResult });
+          initialRadarDoc = {
+            ...radarResult,
+            commercialStatus: 'pendiente',
+            buenosAiresSegment: baSegment
+          };
+          forceBotPaused = true;
+        } catch (radarIngestErr) {
+          console.warn('⚠️ [Ingest Radar] Error clasificando lead Radar en ingesta:', radarIngestErr.message);
+          forceBotPaused = true;
+        }
+      }
 
       let newLead = null;
       try {
@@ -516,7 +561,9 @@ app.post('/ingest', async (req, res) => {
           province: leadData.province || '',
           placeKey: leadData.placeKey || '',
           openingHours: leadData.openingHours || '',
-          businessStatus: leadData.businessStatus || 'open'
+          businessStatus: leadData.businessStatus || 'open',
+          ...(forceBotPaused ? { botPaused: true, botPausedAt: new Date() } : {}),
+          ...(initialRadarDoc ? { radar: initialRadarDoc } : {})
         });
       } catch (createErr) {
         if (createErr && createErr.code === 11000) {
@@ -526,7 +573,7 @@ app.post('/ingest', async (req, res) => {
         throw createErr;
       }
 
-      if (!isQualified) {
+      if (!isQualified && !countAsRadarAdded) {
         discarded++;
         continue;
       }
@@ -5600,6 +5647,13 @@ app.post('/api/admin/migrate-leadnames', async (req, res) => {
     res.status(500).json({ success: false, error: error.message });
   }
 });
+
+// 📡 Módulo Comercial Independiente: NatoH Radar (/api/radar/* protegido por requireAuth)
+app.use('/api/radar', createRadarRouter({
+  Lead,
+  getIo: () => global.io,
+  getConnectedBots: () => connectedBots
+}));
 
 // Middleware de manejo de errores (al final de todas las rutas)
 app.use((error, req, res, next) => {

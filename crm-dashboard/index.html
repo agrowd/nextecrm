@@ -82,6 +82,9 @@
                 <li class="nav-item" data-view="leads" title="Base de Leads">
                     <span class="material-icons">people</span>
                 </li>
+                <li class="nav-item" data-view="radar" title="NatoH Radar (B2B)" style="position:relative;">
+                    <span class="material-icons" style="color:#c084fc;">track_changes</span>
+                </li>
                 <li class="nav-item" data-view="stats" title="Estadísticas de Scraping">
                     <span class="material-icons">query_stats</span>
                 </li>
@@ -167,12 +170,14 @@
                         <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                             <select id="agent1CityFilter" onchange="fetchNextScrapingTarget(false)" style="background: #202c33; color: #e9edef; border: 1px solid #3b4a54; padding: 8px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;">
                                 <option value="">🇦🇷 Nacional: Ruta IA (Provincias + Capital)</option>
+                                <option value="buenos_aires_radar">📡 Radar Buenos Aires (6 Zonas: CABA + GBA + La Plata + Interior PBA)</option>
                                 <option value="custom">⭐ Lugares Personalizados (CRM)</option>
                                 <option value="caba">📍 CABA (Capital Federal)</option>
                                 <option value="gba_norte">📍 GBA Zona Norte</option>
                                 <option value="gba_sur">📍 GBA Zona Sur</option>
                                 <option value="gba_oeste">📍 GBA Zona Oeste</option>
-                                <option value="pba_interior">🏔️ Interior Prov. Buenos Aires (La Plata, MdP, Bahía, Tandil)</option>
+                                <option value="la_plata">📍 La Plata / Gran La Plata</option>
+                                <option value="pba_interior">🏔️ Interior Prov. Buenos Aires (MdP, Bahía, Tandil, Zárate, Junín)</option>
                                 <option value="cordoba">🏔️ Córdoba (Capital, Carlos Paz, Río Cuarto)</option>
                                 <option value="santa_fe">🏔️ Santa Fe (Rosario, Capital, Rafaela)</option>
                                 <option value="mendoza">🏔️ Mendoza (Capital, Godoy Cruz, San Rafael)</option>
@@ -210,6 +215,12 @@
                                 <option value="indumentaria">👗 Indumentaria y Showrooms (E-Commerce)</option>
                                 <option value="gimnasios">🏋️ Gimnasios y Crossfit (Turnero)</option>
                                 <option value="peluquerias">💇 Peluquerías y Barberías (Turnero)</option>
+                                <optgroup label="📡 NatoH Radar — Proveedores B2B (Sin Envío Automático)">
+                                    <option value="radar_all">📡 Todos los Rubros Radar B2B (3 Nichos)</option>
+                                    <option value="radar_acero_inoxidable">⚙️ [Radar] Acero Inoxidable y Mesadas Ind.</option>
+                                    <option value="radar_refrigeracion">❄️ [Radar] Refrigeración y Cámaras Frigoríficas</option>
+                                    <option value="radar_equipamiento_gastronomico">🔥 [Radar] Equipamiento Gastronómico y Cocinas Ind.</option>
+                                </optgroup>
                             </select>
                             <button id="btnShuffleTarget" onclick="fetchNextScrapingTarget(true)" class="btn-action" style="background: #202c33; color: #8696a0; border: 1px solid #3b4a54; padding: 8px 14px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px;">
                                 <span class="material-icons" style="font-size: 16px;">shuffle</span> Otra Zona
@@ -986,6 +997,318 @@
                 <div class="qr-grid" id="botControlGrid"></div>
             </section>
 
+            <!-- VISTA 8: MÓDULO COMERCIAL INDEPENDIENTE NATOH RADAR -->
+            <section id="view-radar" class="view-section">
+                <header class="section-header" style="flex-wrap: wrap; gap: 12px;">
+                    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <span class="material-icons" style="color:#9B30FF; font-size:30px;">track_changes</span>
+                        <div>
+                            <h1 style="margin:0; display:flex; align-items:center; gap:10px;">
+                                NatoH Radar
+                                <span style="font-size:11px; font-weight:700; padding:3px 10px; border-radius:99px; background:rgba(155,48,255,0.18); color:#d8b4fe; border:1px solid rgba(155,48,255,0.45);">Módulo Comercial Independiente B2B</span>
+                            </h1>
+                            <div style="font-size:12px; color:#8696a0; margin-top:3px;">
+                                Reutiliza la base existente sin duplicar · Revisión humana y contacto individual autorizado (sin envíos automáticos en frío) · <a href="https://radar.nexteweb.com/" target="_blank" rel="noopener" style="color:#c084fc; text-decoration:none;">radar.nexteweb.com ↗</a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="header-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button id="radarBtnClassifyBatch" onclick="runRadarBatchClassification()" style="background: linear-gradient(135deg, #9B30FF, #6d28d9); color: #fff; border: none; padding: 9px 14px; border-radius: 9px; font-weight: 700; font-size: 12px; cursor: pointer; display:flex; align-items:center; gap:6px;">
+                            <span class="material-icons" style="font-size:17px;">auto_awesome</span> Clasificar Base (Reglas + IA)
+                        </button>
+                        <button onclick="openRadarLibraryModal()" style="background: #202c33; color: #d8b4fe; border: 1px solid rgba(155,48,255,0.45); padding: 9px 14px; border-radius: 9px; font-weight: 600; font-size: 12px; cursor: pointer; display:flex; align-items:center; gap:6px;">
+                            <span class="material-icons" style="font-size:17px;">menu_book</span> Biblioteca de Mensajes
+                        </button>
+                        <button class="refresh-btn" onclick="loadRadarModule()" title="Actualizar NatoH Radar"><span class="material-icons">refresh</span></button>
+                    </div>
+                </header>
+
+                <!-- Sub-pestañas de NatoH Radar: Explorador General vs Segmentación «Radar Buenos Aires» -->
+                <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; border-bottom:1px solid #202c33; padding-bottom:10px;">
+                    <button id="radarSubTabExplorer" onclick="switchRadarSubTab('explorer')" style="background:#9B30FF; color:#fff; border:none; padding:8px 16px; border-radius:9px; font-weight:700; font-size:12.5px; cursor:pointer;">📡 Explorador General NatoH Radar</button>
+                    <button id="radarSubTabBuenosAires" onclick="switchRadarSubTab('buenos_aires')" style="background:#202c33; color:#d8b4fe; border:1px solid rgba(155,48,255,0.45); padding:8px 16px; border-radius:9px; font-weight:700; font-size:12.5px; cursor:pointer;">🗺️ Segmentación «Radar Buenos Aires»</button>
+                </div>
+
+                <div id="radarPanelExplorer">
+                <!-- KPIs Principales de NatoH Radar -->
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap:12px; margin-bottom:18px;">
+                    <div style="background:linear-gradient(135deg,#1d1429,#111b21); border:1px solid rgba(155,48,255,0.45); border-radius:12px; padding:14px; text-align:center;">
+                        <div id="radarKpiCandidates" style="font-size:28px; font-weight:700; color:#c084fc; font-family:'JetBrains Mono',monospace;">0</div>
+                        <div style="font-size:12px; color:#d8b4fe; margin-top:4px;">Candidatos Radar</div>
+                        <div id="radarKpiCandidatesSub" style="font-size:10px; color:#8696a0; margin-top:2px;">0 RADAR · 0 BOTH</div>
+                    </div>
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px; text-align:center;">
+                        <div id="radarKpiPending" style="font-size:28px; font-weight:700; color:#53bdeb; font-family:'JetBrains Mono',monospace;">0</div>
+                        <div style="font-size:12px; color:#e9edef; margin-top:4px;">Pendientes / Rev.</div>
+                        <div id="radarKpiPendingSub" style="font-size:10px; color:#8696a0; margin-top:2px;">0 pend. · 0 rev.</div>
+                    </div>
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px; text-align:center;">
+                        <div id="radarKpiInterested" style="font-size:28px; font-weight:700; color:#a855f7; font-family:'JetBrains Mono',monospace;">0</div>
+                        <div style="font-size:12px; color:#e9edef; margin-top:4px;">Interesados</div>
+                        <div style="font-size:10px; color:#8696a0; margin-top:2px;">Quieren conocer más</div>
+                    </div>
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px; text-align:center;">
+                        <div id="radarKpiDemos" style="font-size:28px; font-weight:700; color:#f59e0b; font-family:'JetBrains Mono',monospace;">0</div>
+                        <div style="font-size:12px; color:#e9edef; margin-top:4px;">Demos Agendadas</div>
+                        <div style="font-size:10px; color:#8696a0; margin-top:2px;">Reuniones / llamadas</div>
+                    </div>
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px; text-align:center;">
+                        <div id="radarKpiSamples" style="font-size:28px; font-weight:700; color:#38bdf8; font-family:'JetBrains Mono',monospace;">0</div>
+                        <div style="font-size:12px; color:#e9edef; margin-top:4px;">Muestras Entregadas</div>
+                        <div style="font-size:10px; color:#8696a0; margin-top:2px;">Fichas verificadas</div>
+                    </div>
+                    <div style="background:#111b21; border:1px solid #00a88466; border-radius:12px; padding:14px; text-align:center;">
+                        <div id="radarKpiClients" style="font-size:28px; font-weight:700; color:#00a884; font-family:'JetBrains Mono',monospace;">0</div>
+                        <div style="font-size:12px; color:#e9edef; margin-top:4px;">Clientes Radar</div>
+                        <div id="radarKpiNoIntSub" style="font-size:10px; color:#8696a0; margin-top:2px;">0 no interesados</div>
+                    </div>
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px; text-align:center;">
+                        <div id="radarKpiUnknown" style="font-size:28px; font-weight:700; color:#fbbf24; font-family:'JetBrains Mono',monospace;">0</div>
+                        <div style="font-size:12px; color:#e9edef; margin-top:4px;">En Revisión</div>
+                        <div id="radarKpiSystemsSub" style="font-size:10px; color:#8696a0; margin-top:2px;">0 SYSTEMS · 0 sin clasif.</div>
+                    </div>
+                </div>
+
+                <!-- Métricas de Conversión por Rubro -->
+                <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px 16px; margin-bottom:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                        <div style="font-size:13px; font-weight:700; color:#e9edef; display:flex; align-items:center; gap:6px;">
+                            <span class="material-icons" style="font-size:18px; color:#c084fc;">analytics</span>
+                            Conversiones por Rubro NatoH Radar (Interesados · Demos · Muestras · Clientes)
+                        </div>
+                        <div id="radarBatchStatusMsg" style="font-size:11px; color:#8696a0;">Flujo de NatoH Systems intacto y separado</div>
+                    </div>
+                    <div id="radarNicheMetricsGrid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+                        <div style="color:#8696a0; font-size:12px;">Cargando métricas por rubro...</div>
+                    </div>
+                </div>
+
+                <!-- Barra de Filtros -->
+                <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px 16px; margin-bottom:16px; display:grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap:10px; align-items:end;">
+                    <div>
+                        <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Clasificación</label>
+                        <select id="radarFilterClass" onchange="loadRadarLeads(1)" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                            <option value="radar_candidates" selected>🎯 Candidatos Radar (RADAR + BOTH)</option>
+                            <option value="RADAR">🟣 Solo RADAR</option>
+                            <option value="BOTH">🔀 BOTH (Elegir producto)</option>
+                            <option value="UNKNOWN">🕵️ UNKNOWN (En revisión)</option>
+                            <option value="SYSTEMS">🟢 SYSTEMS (No Radar)</option>
+                            <option value="UNCLASSIFIED">⚪ Sin clasificar aún</option>
+                            <option value="all">📋 Todas las empresas</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Nicho Radar</label>
+                        <select id="radarFilterNiche" onchange="loadRadarLeads(1)" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                            <option value="all">Todos los nichos</option>
+                            <option value="acero_inoxidable">⚙️ Acero Inoxidable</option>
+                            <option value="refrigeracion">❄️ Refrigeración Com./Ind.</option>
+                            <option value="equipamiento_gastronomico">🔥 Equipamiento Gastronómico</option>
+                            <option value="servicios_relacionados">🔧 Servicios B2B Relacionados</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Confianza</label>
+                        <select id="radarFilterConfidence" onchange="loadRadarLeads(1)" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                            <option value="">Todas</option>
+                            <option value="ALTA">Alta (≥ 75%)</option>
+                            <option value="MEDIA">Media (45–74%)</option>
+                            <option value="BAJA">Baja (&lt; 45%)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Estado Comercial</label>
+                        <select id="radarFilterStatus" onchange="loadRadarLeads(1)" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                            <option value="all">Todos los estados</option>
+                            <option value="pendiente">Pendiente</option>
+                            <option value="revisado">Revisado</option>
+                            <option value="interesado">Interesado</option>
+                            <option value="demo_agendada">Demo agendada</option>
+                            <option value="muestra_entregada">Muestra entregada</option>
+                            <option value="cliente">Cliente</option>
+                            <option value="no_interesado">No interesado</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Ubicación</label>
+                        <input id="radarFilterLocation" type="text" placeholder="Ej: Buenos Aires, Córdoba..." oninput="debounceRadarLoad()" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Buscar empresa / producto</label>
+                        <input id="radarFilterSearch" type="text" placeholder="Ej: mesadas, cámaras, inox..." oninput="debounceRadarLoad()" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                    </div>
+                </div>
+
+                <!-- Tabla de Empresas para Revisión Humana -->
+                <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; overflow:hidden;">
+                    <div style="padding:10px 16px; border-bottom:1px solid #202c33; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div id="radarResultsCounter" style="font-size:12px; color:#8696a0;">0 empresas encontradas</div>
+                        <div id="radarPagination" style="display:flex; gap:6px; align-items:center;"></div>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+                            <thead>
+                                <tr style="background:#0d161b; color:#8696a0; text-align:left; border-bottom:1px solid #202c33;">
+                                    <th style="padding:11px 14px;">Empresa &amp; Ubicación</th>
+                                    <th style="padding:11px 14px;">Actividad / Qué Vende</th>
+                                    <th style="padding:11px 14px;">Clasificación &amp; Confianza</th>
+                                    <th style="padding:11px 14px;">Motivo NatoH Radar</th>
+                                    <th style="padding:11px 14px;">Estado Comercial</th>
+                                    <th style="padding:11px 14px; text-align:right;">Revisión y Mensaje</th>
+                                </tr>
+                            </thead>
+                            <tbody id="radarLeadsTableBody">
+                                <tr><td colspan="6" style="padding:26px; text-align:center; color:#8696a0;">Abrí la pestaña NatoH Radar para cargar empresas...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                </div><!-- /radarPanelExplorer -->
+
+                <!-- PANEL INDEPENDIENTE: SEGMENTACIÓN «RADAR BUENOS AIRES» -->
+                <div id="radarPanelBuenosAires" style="display:none;">
+                    <div style="background:linear-gradient(135deg,#1b132b,#111b21); border:1px solid rgba(155,48,255,0.45); border-radius:14px; padding:16px 18px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                        <div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <span style="font-size:16px; font-weight:800; color:#fff;">🗺️ Segmentación «Radar Buenos Aires»</span>
+                                <span style="font-size:10.5px; font-weight:700; padding:2px 9px; border-radius:99px; background:rgba(0,168,132,0.2); color:#34d399; border:1px solid rgba(0,168,132,0.45);">Sin envíos automáticos</span>
+                                <span style="font-size:10.5px; font-weight:700; padding:2px 9px; border-radius:99px; background:rgba(56,189,248,0.16); color:#7dd3fc; border:1px solid rgba(56,189,248,0.4);">Sin duplicados · Leads originales intactos</span>
+                            </div>
+                            <div id="radarBaBuildStatus" style="font-size:12px; color:#aebac1; margin-top:4px;">
+                                Proveedores B2B de <strong>Acero Inoxidable</strong>, <strong>Refrigeración Com./Ind.</strong> y <strong>Equipamiento Gastronómico</strong> en CABA y Prov. de Buenos Aires · Separa compradores potenciales (oportunidades para clientes de Radar) y casos en revisión.
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button onclick="openRadarBuenosAiresScraper()" style="background:#202c33; color:#d8b4fe; border:1px solid rgba(192,132,252,0.55); padding:9px 13px; border-radius:9px; font-weight:700; font-size:12px; cursor:pointer;" title="Abre el Planificador GPS pre-configurado con las 6 zonas de Buenos Aires y los 3 rubros proveedores B2B de Radar (sin envío automático)">🔎 Buscar Proveedores BA en Maps</button>
+                            <button id="radarBaBtnBuild" onclick="buildRadarBuenosAiresSegment()" style="background:linear-gradient(135deg,#9B30FF,#6d28d9); color:#fff; border:none; padding:9px 14px; border-radius:9px; font-weight:700; font-size:12px; cursor:pointer;">🧭 Construir / Actualizar Segmento</button>
+                            <button onclick="exportRadarBuenosAires('csv')" style="background:#202c33; color:#00a884; border:1px solid #00a88466; padding:9px 13px; border-radius:9px; font-weight:700; font-size:12px; cursor:pointer;">📥 Exportar CSV</button>
+                            <button onclick="exportRadarBuenosAires('json')" style="background:#202c33; color:#7dd3fc; border:1px solid #38bdf866; padding:9px 13px; border-radius:9px; font-weight:700; font-size:12px; cursor:pointer;">📥 Exportar JSON</button>
+                        </div>
+                    </div>
+
+                    <!-- KPIs Resumen «Radar Buenos Aires» -->
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:16px;">
+                        <div style="background:linear-gradient(135deg,#1d1429,#111b21); border:1px solid rgba(155,48,255,0.5); border-radius:12px; padding:13px; text-align:center;">
+                            <div id="baKpiQualified" style="font-size:28px; font-weight:700; color:#c084fc; font-family:'JetBrains Mono',monospace;">0</div>
+                            <div style="font-size:12px; color:#e9edef; margin-top:3px;">Proveedores Calificados</div>
+                            <div id="baKpiDupSub" style="font-size:10px; color:#8696a0; margin-top:2px;">0 duplicados omitidos</div>
+                        </div>
+                        <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:13px; text-align:center;">
+                            <div id="baKpiInox" style="font-size:26px; font-weight:700; color:#d8b4fe; font-family:'JetBrains Mono',monospace;">0</div>
+                            <div style="font-size:11.5px; color:#e9edef; margin-top:3px;">⚙️ Acero Inoxidable</div>
+                            <div style="font-size:10px; color:#8696a0; margin-top:2px;">Proveedores BA</div>
+                        </div>
+                        <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:13px; text-align:center;">
+                            <div id="baKpiRefrig" style="font-size:26px; font-weight:700; color:#38bdf8; font-family:'JetBrains Mono',monospace;">0</div>
+                            <div style="font-size:11.5px; color:#e9edef; margin-top:3px;">❄️ Refrigeración</div>
+                            <div style="font-size:10px; color:#8696a0; margin-top:2px;">Comercial / Industrial</div>
+                        </div>
+                        <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:13px; text-align:center;">
+                            <div id="baKpiGastro" style="font-size:26px; font-weight:700; color:#fb923c; font-family:'JetBrains Mono',monospace;">0</div>
+                            <div style="font-size:11.5px; color:#e9edef; margin-top:3px;">🔥 Equip. Gastronómico</div>
+                            <div style="font-size:10px; color:#8696a0; margin-top:2px;">Cocinas / Hornos B2B</div>
+                        </div>
+                        <div style="background:#111b21; border:1px solid #f59e0b55; border-radius:12px; padding:13px; text-align:center;">
+                            <div id="baKpiReview" style="font-size:26px; font-weight:700; color:#fbbf24; font-family:'JetBrains Mono',monospace;">0</div>
+                            <div style="font-size:11.5px; color:#e9edef; margin-top:3px;">🕵️ Para Revisión</div>
+                            <div id="baKpiReviewSub" style="font-size:10px; color:#8696a0; margin-top:2px;">0 ubic. · 0 activ.</div>
+                        </div>
+                        <div style="background:#111b21; border:1px solid #00a88455; border-radius:12px; padding:13px; text-align:center;">
+                            <div id="baKpiBuyers" style="font-size:26px; font-weight:700; color:#34d399; font-family:'JetBrains Mono',monospace;">0</div>
+                            <div style="font-size:11.5px; color:#e9edef; margin-top:3px;">🍽️ Compradores (Oport.)</div>
+                            <div style="font-size:10px; color:#8696a0; margin-top:2px;">No clientes de Radar</div>
+                        </div>
+                    </div>
+
+                    <!-- Matriz Calificados por Rubro × Zona de Buenos Aires -->
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:14px 16px; margin-bottom:16px; overflow-x:auto;">
+                        <div style="font-size:13px; font-weight:700; color:#e9edef; margin-bottom:10px;">📊 Total de Proveedores Calificados por Rubro y Zona (clic en un número para filtrar)</div>
+                        <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:center;">
+                            <thead>
+                                <tr style="background:#0d161b; color:#8696a0; border-bottom:1px solid #202c33;">
+                                    <th style="padding:9px 12px; text-align:left;">Rubro Proveedor B2B</th>
+                                    <th style="padding:9px 10px;">CABA</th>
+                                    <th style="padding:9px 10px;">GBA Norte</th>
+                                    <th style="padding:9px 10px;">GBA Oeste</th>
+                                    <th style="padding:9px 10px;">GBA Sur</th>
+                                    <th style="padding:9px 10px;">La Plata</th>
+                                    <th style="padding:9px 10px;">Interior Bonaerense</th>
+                                    <th style="padding:9px 12px; color:#d8b4fe;">Total Rubro</th>
+                                </tr>
+                            </thead>
+                            <tbody id="radarBaMatrixBody">
+                                <tr><td colspan="8" style="padding:18px; color:#8696a0;">Tocá "Construir / Actualizar Segmento" para generar la matriz...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Filtros de «Radar Buenos Aires» -->
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; padding:13px 16px; margin-bottom:14px; display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap:10px; align-items:end;">
+                        <div>
+                            <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Grupo del Segmento</label>
+                            <select id="baFilterStatus" onchange="loadRadarBuenosAiresLeads(1)" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                                <option value="CALIFICADO_PROVEEDOR" selected>✅ Proveedores Calificados (Clientes Radar)</option>
+                                <option value="EN_REVISION">🕵️ Marcadas para Revisión (Ubicación / Actividad)</option>
+                                <option value="COMPRADOR_OPORTUNIDAD">🍽️ Potenciales Compradores (Oportunidades)</option>
+                                <option value="NO_APLICA">⛔ Fuera de Buenos Aires / No aplica</option>
+                                <option value="all">📋 Todos los evaluados</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Rubro Proveedor</label>
+                            <select id="baFilterNiche" onchange="loadRadarBuenosAiresLeads(1)" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                                <option value="all">Todos los rubros</option>
+                                <option value="acero_inoxidable">⚙️ Acero Inoxidable</option>
+                                <option value="refrigeracion">❄️ Refrigeración Comercial e Industrial</option>
+                                <option value="equipamiento_gastronomico">🔥 Equipamiento Gastronómico</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Zona Buenos Aires</label>
+                            <select id="baFilterZone" onchange="loadRadarBuenosAiresLeads(1)" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                                <option value="all">Todas las zonas</option>
+                                <option value="CABA">CABA</option>
+                                <option value="GBA_NORTE">GBA Norte</option>
+                                <option value="GBA_OESTE">GBA Oeste</option>
+                                <option value="GBA_SUR">GBA Sur</option>
+                                <option value="LA_PLATA">La Plata</option>
+                                <option value="INTERIOR_PBA">Interior Bonaerense</option>
+                                <option value="POR_REVISAR">Por revisar</option>
+                                <option value="FUERA_DE_ALCANCE">Fuera de Buenos Aires</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Buscar empresa / localidad</label>
+                            <input id="baFilterSearch" type="text" placeholder="Ej: Avellaneda, mesadas, frío..." oninput="debounceRadarBaLoad()" style="width:100%; background:#202c33; border:1px solid #2f3b43; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                        </div>
+                    </div>
+
+                    <!-- Tabla de Revisión de «Radar Buenos Aires» -->
+                    <div style="background:#111b21; border:1px solid #2a3942; border-radius:12px; overflow:hidden;">
+                        <div style="padding:10px 16px; border-bottom:1px solid #202c33; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                            <div id="radarBaResultsCounter" style="font-size:12px; color:#8696a0;">0 empresas únicas</div>
+                            <div id="radarBaPagination" style="display:flex; gap:6px; align-items:center;"></div>
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+                                <thead>
+                                    <tr style="background:#0d161b; color:#8696a0; text-align:left; border-bottom:1px solid #202c33;">
+                                        <th style="padding:11px 14px;">Empresa &amp; Contacto</th>
+                                        <th style="padding:11px 14px;">Localidad Normalizada &amp; Zona BA</th>
+                                        <th style="padding:11px 14px;">Rol &amp; Rubro</th>
+                                        <th style="padding:11px 14px;">Revisión / Motivo</th>
+                                        <th style="padding:11px 14px; text-align:right;">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="radarBaTableBody">
+                                    <tr><td colspan="5" style="padding:26px; text-align:center; color:#8696a0;">Construí o cargá la segmentación «Radar Buenos Aires»...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div><!-- /radarPanelBuenosAires -->
+            </section>
+
     </div>
     </main>
     </div>
@@ -1116,9 +1439,157 @@
         </div>
     </div>
 
+    <!-- MODAL REVISIÓN HUMANA Y MENSAJE INDIVIDUAL NATOH RADAR -->
+    <div id="radarReviewModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.8); backdrop-filter:blur(5px); z-index:99999; align-items:center; justify-content:center; padding:18px;">
+        <div style="background:#111b21; border:1px solid rgba(155,48,255,0.45); border-radius:16px; width:100%; max-width:960px; max-height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,0.65);">
+            <div style="padding:16px 22px; background:linear-gradient(135deg,#1d1429,#0f191f); border-bottom:1px solid #2a3942; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                <div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="material-icons" style="color:#c084fc;">track_changes</span>
+                        <h3 id="radarModalCompanyName" style="margin:0; font-size:17px; color:#fff;">Empresa</h3>
+                        <span id="radarModalClassBadge" style="font-size:11px; font-weight:700; padding:2px 9px; border-radius:99px;">RADAR</span>
+                    </div>
+                    <div id="radarModalSubinfo" style="font-size:12px; color:#8696a0; margin-top:4px;">Ubicación · Sitio web · Teléfono</div>
+                </div>
+                <button onclick="closeRadarReviewModal()" style="background:#202c33; border:1px solid #3b4a54; color:#e9edef; width:34px; height:34px; border-radius:8px; cursor:pointer; font-size:18px;">✕</button>
+            </div>
+
+            <div style="padding:18px 22px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:14px;">
+                <!-- Alertas de exclusión / prevención de duplicados -->
+                <div id="radarModalAlerts" style="display:none; padding:10px 14px; border-radius:10px; font-size:12px;"></div>
+
+                <!-- Evidencia verificable y motivo -->
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap:12px;">
+                    <div style="background:#182229; border:1px solid #2a3942; border-radius:12px; padding:14px;">
+                        <div style="font-size:12px; font-weight:700; color:#c084fc; margin-bottom:8px;">🔍 Evidencia Verificable (Sin Inventar)</div>
+                        <div id="radarModalEvidence" style="font-size:12px; color:#d1d7db; line-height:1.55;"></div>
+                    </div>
+                    <div style="background:#182229; border:1px solid #2a3942; border-radius:12px; padding:14px;">
+                        <div style="font-size:12px; font-weight:700; color:#53bdeb; margin-bottom:8px;">🎯 Evaluación Comercial NatoH Radar</div>
+                        <div id="radarModalReason" style="font-size:12px; color:#e9edef; line-height:1.5; margin-bottom:10px;"></div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                            <select id="radarModalManualClass" style="background:#202c33; border:1px solid #3b4a54; color:#e9edef; padding:6px 8px; border-radius:7px; font-size:11.5px;">
+                                <option value="RADAR">Clasificación: RADAR</option>
+                                <option value="BOTH">Clasificación: BOTH</option>
+                                <option value="SYSTEMS">Clasificación: SYSTEMS</option>
+                                <option value="UNKNOWN">Clasificación: UNKNOWN</option>
+                            </select>
+                            <select id="radarModalManualNiche" style="background:#202c33; border:1px solid #3b4a54; color:#e9edef; padding:6px 8px; border-radius:7px; font-size:11.5px;">
+                                <option value="acero_inoxidable">Nicho: Acero Inoxidable</option>
+                                <option value="refrigeracion">Nicho: Refrigeración</option>
+                                <option value="equipamiento_gastronomico">Nicho: Equip. Gastronómico</option>
+                                <option value="servicios_relacionados">Nicho: Servicios B2B</option>
+                                <option value="otro">Nicho: Otro</option>
+                            </select>
+                            <button onclick="reclassifySingleRadarLead(true)" style="background:#202c33; color:#d8b4fe; border:1px solid rgba(155,48,255,0.4); padding:6px 10px; border-radius:7px; font-size:11.5px; cursor:pointer;">🧠 Re-analizar con IA</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selector dual obligatorio SOLO cuando la empresa es BOTH -->
+                <div id="radarModalBothBox" style="display:none; background:linear-gradient(135deg,rgba(155,48,255,0.12),rgba(0,168,132,0.1)); border:1px solid rgba(155,48,255,0.45); border-radius:12px; padding:14px;">
+                    <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:6px;">🔀 Empresa clasificada como BOTH — Elegí qué producto presentar primero</div>
+                    <div style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">Para no mezclar propuestas ni enviar mensajes dobles, seleccioná explícitamente cuál opción abordar primero:</div>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:10px;">
+                        <label style="background:#111b21; border:1px solid rgba(155,48,255,0.5); border-radius:10px; padding:10px 12px; cursor:pointer; display:flex; gap:8px; align-items:flex-start;">
+                            <input type="radio" name="radarBothChoice" value="RADAR" onchange="onRadarBothChoiceChange('RADAR')" style="margin-top:3px;">
+                            <div>
+                                <div style="font-size:12.5px; font-weight:700; color:#d8b4fe;">🟣 Presentar NatoH Radar primero</div>
+                                <div style="font-size:11px; color:#8696a0; margin-top:2px;">Ofrecer muestra de proyectos verificables para su rubro B2B.</div>
+                            </div>
+                        </label>
+                        <label style="background:#111b21; border:1px solid rgba(0,168,132,0.5); border-radius:10px; padding:10px 12px; cursor:pointer; display:flex; gap:8px; align-items:flex-start;">
+                            <input type="radio" name="radarBothChoice" value="SYSTEMS" onchange="onRadarBothChoiceChange('SYSTEMS')" style="margin-top:3px;">
+                            <div>
+                                <div style="font-size:12.5px; font-weight:700; color:#34d399;">🟢 Presentar NatoH Systems primero</div>
+                                <div id="radarModalSystemsPreviewNote" style="font-size:11px; color:#8696a0; margin-top:2px;">Reutilizar el flujo de Web / Agente IA / Sistema de NatoH Systems.</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Vista Previa del Mensaje Independiente de Radar -->
+                <div style="background:#182229; border:1px solid #2a3942; border-radius:12px; padding:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <div style="font-size:13px; font-weight:700; color:#e9edef;">💬 Borrador Independiente NatoH Radar (Valor de Muestra — Sin Venta Agresiva)</div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                            <select id="radarModalVariantSelect" onchange="refreshRadarMessagePreview(false)" style="background:#202c33; border:1px solid #3b4a54; color:#e9edef; padding:6px 10px; border-radius:7px; font-size:12px;"></select>
+                            <button onclick="refreshRadarMessagePreview(true)" style="background:rgba(155,48,255,0.2); color:#d8b4fe; border:1px solid rgba(155,48,255,0.5); padding:6px 11px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">✨ Personalizar con IA</button>
+                            <button onclick="copyRadarDraftText()" style="background:#202c33; color:#00a884; border:1px solid #00a88455; padding:6px 11px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">📋 Copiar</button>
+                        </div>
+                    </div>
+                    <textarea id="radarModalMessageText" rows="4" style="width:100%; background:#0b141a; border:1px solid #2f3b43; color:#e9edef; padding:12px; border-radius:9px; font-size:13px; line-height:1.5; resize:vertical;"></textarea>
+                    <div id="radarModalSystemsRef" style="display:none; margin-top:10px; padding:10px 12px; background:#0d1f1c; border:1px solid #00a88444; border-radius:8px; font-size:12px; color:#a7f3d0;"></div>
+                </div>
+
+                <!-- Seguimiento Comercial y Cumplimiento / Autorización -->
+                <div style="background:#182229; border:1px solid #2a3942; border-radius:12px; padding:14px;">
+                    <div style="font-size:13px; font-weight:700; color:#e9edef; margin-bottom:10px;">📋 Seguimiento Comercial y Gobernanza de Contacto</div>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-bottom:10px;">
+                        <div>
+                            <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Estado Comercial Radar</label>
+                            <select id="radarModalStatus" style="width:100%; background:#202c33; border:1px solid #3b4a54; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                                <option value="pendiente">Pendiente</option>
+                                <option value="revisado">Revisado</option>
+                                <option value="interesado">Interesado</option>
+                                <option value="demo_agendada">Demo agendada</option>
+                                <option value="muestra_entregada">Muestra entregada</option>
+                                <option value="cliente">Cliente</option>
+                                <option value="no_interesado">No interesado</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:11px; color:#8696a0; margin-bottom:4px;">Canal Autorizado</label>
+                            <select id="radarModalChannel" onchange="updateRadarSendButtonState()" style="width:100%; background:#202c33; border:1px solid #3b4a54; color:#e9edef; padding:8px 10px; border-radius:8px; font-size:12px;">
+                                <option value="">Seleccionar canal permitido...</option>
+                                <option value="manual_copy">Copia manual / contacto externo</option>
+                                <option value="email">Email comercial autorizado</option>
+                                <option value="telefono">Teléfono comercial autorizado</option>
+                                <option value="whatsapp">WhatsApp (solo contacto autorizado)</option>
+                            </select>
+                        </div>
+                        <div style="display:flex; flex-direction:column; justify-content:center; gap:6px;">
+                            <label style="display:flex; align-items:center; gap:7px; font-size:12px; color:#e9edef; cursor:pointer;">
+                                <input type="checkbox" id="radarModalAuthorized" onchange="updateRadarSendButtonState()"> Confirmo autorización de contacto individual
+                            </label>
+                            <label style="display:flex; align-items:center; gap:7px; font-size:12px; color:#fca5a5; cursor:pointer;">
+                                <input type="checkbox" id="radarModalOptOut" onchange="updateRadarSendButtonState()"> Excluir contacto (Opt-out / No contactar)
+                            </label>
+                        </div>
+                    </div>
+                    <textarea id="radarModalNotes" rows="2" placeholder="Notas comerciales de revisión, muestra enviada o autorización del contacto..." style="width:100%; background:#0b141a; border:1px solid #2f3b43; color:#e9edef; padding:9px 12px; border-radius:8px; font-size:12px; resize:vertical;"></textarea>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px;">
+                        <div id="radarModalFooterMeta" style="font-size:11px; color:#8696a0;"></div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button onclick="saveRadarTrackingFromModal()" style="background:#202c33; color:#e9edef; border:1px solid #3b4a54; padding:9px 14px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;">💾 Guardar Seguimiento</button>
+                            <button id="radarBtnLogManual" onclick="submitRadarIndividualContact('log_manual')" style="background:#0284c7; color:#fff; border:none; padding:9px 14px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;">📝 Registrar Contacto Individual</button>
+                            <button id="radarBtnSendWa" onclick="submitRadarIndividualContact('send_authorized_whatsapp')" style="background:#00a884; color:#0b141a; border:none; padding:9px 14px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;" disabled>📤 Enviar WhatsApp Autorizado</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL BIBLIOTECA INDEPENDIENTE DE MENSAJES NATOH RADAR -->
+    <div id="radarLibraryModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.8); backdrop-filter:blur(5px); z-index:99999; align-items:center; justify-content:center; padding:18px;">
+        <div style="background:#111b21; border:1px solid rgba(155,48,255,0.45); border-radius:16px; width:100%; max-width:860px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden;">
+            <div style="padding:16px 22px; background:linear-gradient(135deg,#1d1429,#0f191f); border-bottom:1px solid #2a3942; display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                    <h3 style="margin:0; font-size:17px; color:#fff;">📚 Biblioteca Comercial Independiente — NatoH Radar</h3>
+                    <div style="font-size:12px; color:#8696a0; margin-top:3px;">Variantes por nicho enfocadas en el valor de la muestra (sin vender suscripción en primer contacto)</div>
+                </div>
+                <button onclick="document.getElementById('radarLibraryModal').style.display='none'" style="background:#202c33; border:1px solid #3b4a54; color:#e9edef; width:34px; height:34px; border-radius:8px; cursor:pointer; font-size:18px;">✕</button>
+            </div>
+            <div id="radarLibraryContent" style="padding:18px 22px; overflow-y:auto; display:flex; flex-direction:column; gap:14px;">Cargando biblioteca...</div>
+        </div>
+    </div>
+
     <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="app.js?v=3.3"></script>
+    <script src="app.js?v=3.4"></script>
+    <script src="radar.js?v=1.1"></script>
     <script>
         // Init app
         document.addEventListener('DOMContentLoaded', () => {

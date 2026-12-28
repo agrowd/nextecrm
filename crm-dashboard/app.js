@@ -361,6 +361,7 @@ function switchView(viewId) {
     if (viewId === 'dashboard') fetchStats();
     if (viewId === 'chats') fetchConversations();
     if (viewId === 'leads') fetchLeads();
+    if (viewId === 'radar' && typeof window.loadRadarModule === 'function') window.loadRadarModule();
     if (viewId === 'stats') fetchAdvancedStats();
     if (viewId === 'settings') fetchGlobalConfig();
     if (viewId === 'connection') {
@@ -4032,7 +4033,8 @@ const SOLUTION_LABELS = {
     'gastronomia_pedidos': '🍽️ Carta Digital QR + Pedidos 0% Comisión',
     'ecommerce': '🛒 Catálogo / Tienda E-Commerce + IA',
     'ecommerce_tienda': '🛒 Catálogo / Tienda E-Commerce + IA',
-    'ia_natoh': '🤖 Agente de IA Conversacional 24/7'
+    'ia_natoh': '🤖 Agente de IA Conversacional 24/7',
+    'natoh_radar': '📡 NatoH Radar B2B (Revisión Humana · Sin Bot Auto)'
 };
 
 async function fetchQualificationStats() {

@@ -10,6 +10,7 @@ const LeadSchema = new mongoose.Schema({
   lat: { type: Number, default: null },
   lng: { type: Number, default: null },
   category: { type: String, default: '', trim: true },
+  description: { type: String, default: '', trim: true },
   rating: { type: Number, default: null },
   reviewCount: { type: Number, default: null },
   keyword: { type: String, default: '', trim: true },
@@ -128,7 +129,100 @@ const LeadSchema = new mongoose.Schema({
   businessStatus: { type: String, default: 'open', trim: true }, // 'open' | 'temporarily_closed' | 'permanently_closed'
   // 🎯 Calificación de Calidad del Lead ("Clientes que Sirven")
   isQualified: { type: Boolean, default: true },
-  qualificationReason: { type: String, default: '', trim: true }
+  qualificationReason: { type: String, default: '', trim: true },
+  // 📡 Módulo Comercial Independiente: NatoH Radar (https://radar.nexteweb.com/)
+  // Reutiliza el mismo documento Lead sin duplicarlo y sin interferir con el flujo/mensajes de NatoH Systems
+  radar: {
+    analyzedAt: { type: Date, default: null },
+    classification: {
+      type: String,
+      enum: ['UNCLASSIFIED', 'RADAR', 'SYSTEMS', 'BOTH', 'UNKNOWN'],
+      default: 'UNCLASSIFIED'
+    },
+    niche: {
+      type: String,
+      enum: ['', 'acero_inoxidable', 'refrigeracion', 'equipamiento_gastronomico', 'servicios_relacionados', 'otro'],
+      default: ''
+    },
+    nicheLabel: { type: String, default: '' },
+    rubro: { type: String, default: '' },
+    productsSold: { type: [String], default: [] },
+    businessRole: {
+      type: String,
+      enum: ['', 'B2B_SUPPLIER', 'END_BUYER', 'DUAL', 'UNKNOWN'],
+      default: ''
+    },
+    confidence: { type: Number, default: null }, // 0 - 100
+    confidenceBand: { type: String, enum: ['', 'ALTA', 'MEDIA', 'BAJA'], default: '' },
+    reason: { type: String, default: '' },
+    systemsFitReason: { type: String, default: '' },
+    evidenceSources: { type: [String], default: [] },
+    evidenceFacts: { type: [String], default: [] },
+    method: { type: String, enum: ['', 'rules', 'ai', 'rules+ai', 'manual'], default: '' },
+    needsHumanReview: { type: Boolean, default: false },
+    // Seguimiento comercial independiente de Radar
+    commercialStatus: {
+      type: String,
+      enum: ['pendiente', 'revisado', 'interesado', 'demo_agendada', 'muestra_entregada', 'cliente', 'no_interesado'],
+      default: 'pendiente'
+    },
+    preferredProduct: {
+      type: String,
+      enum: ['', 'RADAR', 'SYSTEMS'],
+      default: ''
+    },
+    // Gobernanza: exclusiones, autorización explícita y prevención de duplicados
+    contactOptOut: { type: Boolean, default: false },
+    contactAuthorized: { type: Boolean, default: false },
+    authorizedChannel: {
+      type: String,
+      enum: ['', 'whatsapp', 'email', 'telefono', 'manual_copy'],
+      default: ''
+    },
+    authorizedNotes: { type: String, default: '' },
+    lastDraftMessage: { type: String, default: '' },
+    lastDraftVariant: { type: String, default: '' },
+    lastDraftAt: { type: Date, default: null },
+    lastRadarContactAt: { type: Date, default: null },
+    lastRadarContactChannel: { type: String, default: '' },
+    radarContactCount: { type: Number, default: 0 },
+    commercialNotes: { type: String, default: '' },
+    statusHistory: [{
+      status: { type: String, default: '' },
+      at: { type: Date, default: Date.now },
+      note: { type: String, default: '' }
+    }],
+    // 🗺️ Segmentación independiente: «Radar Buenos Aires» (CABA + Provincia de Buenos Aires)
+    buenosAiresSegment: {
+      segmentName: { type: String, default: '' },
+      evaluatedAt: { type: Date, default: null },
+      status: {
+        type: String,
+        enum: ['', 'CALIFICADO_PROVEEDOR', 'EN_REVISION', 'COMPRADOR_OPORTUNIDAD', 'NO_APLICA'],
+        default: ''
+      },
+      roleType: {
+        type: String,
+        enum: ['', 'PROVEEDOR_RADAR', 'COMPRADOR_POTENCIAL', 'INDETERMINADO', 'NO_RELACIONADO'],
+        default: ''
+      },
+      niche: { type: String, default: '' },
+      nicheLabel: { type: String, default: '' },
+      normalizedLocality: { type: String, default: '' },
+      zone: {
+        type: String,
+        enum: ['', 'CABA', 'GBA_NORTE', 'GBA_OESTE', 'GBA_SUR', 'LA_PLATA', 'INTERIOR_PBA', 'POR_REVISAR', 'FUERA_DE_ALCANCE'],
+        default: ''
+      },
+      zoneLabel: { type: String, default: '' },
+      inBuenosAiresScope: { type: Boolean, default: false },
+      locationNeedsReview: { type: Boolean, default: false },
+      activityNeedsReview: { type: Boolean, default: false },
+      reviewReasons: { type: [String], default: [] },
+      dedupeKey: { type: String, default: '' },
+      manualReviewed: { type: Boolean, default: false }
+    }
+  }
 }, {
   timestamps: true,
   strict: false, // Permite campos adicionales
@@ -141,6 +235,9 @@ LeadSchema.index({ name: 1, phone: 1 }, { unique: true });
 LeadSchema.index({ hasWebsite: 1, status: 1 });
 LeadSchema.index({ status: 1, leadScore: -1, createdAt: 1 });
 LeadSchema.index({ status: 1, createdAt: 1 });
+LeadSchema.index({ 'radar.classification': 1, 'radar.commercialStatus': 1 });
+LeadSchema.index({ 'radar.niche': 1, 'radar.confidence': -1 });
+LeadSchema.index({ 'radar.buenosAiresSegment.status': 1, 'radar.buenosAiresSegment.zone': 1, 'radar.buenosAiresSegment.niche': 1 });
 
 // Método estático para obtener el siguiente lead disponible (ATÓMICO para evitar duplicados)
 LeadSchema.statics.getNextLead = function (instanceId) {
