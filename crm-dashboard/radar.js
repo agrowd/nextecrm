@@ -746,7 +746,7 @@
       const data = await radarFetch('/segments/buenos-aires/build', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ limit: 5000, onlyUnevaluated: false, useAiOnAmbiguous: false })
+        body: JSON.stringify({ limit: 25000, onlyUnevaluated: false, useAiOnAmbiguous: false })
       });
       if (data?.success && data.summary) {
         const s = data.summary;

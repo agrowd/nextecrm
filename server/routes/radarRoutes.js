@@ -797,15 +797,16 @@ function createRadarRouter({ Lead, getIo, getConnectedBots }) {
   router.post('/segments/buenos-aires/build', async (req, res) => {
     try {
       const {
-        limit = 5000,
+        limit = 25000,
         onlyUnevaluated = false,
         useAiOnAmbiguous = false,
         maxAiCalls = 15,
         forceReclassify = false
       } = req.body || {};
 
-      const safeLimit = Math.min(10000, Math.max(1, parseInt(limit, 10) || 5000));
-      const safeMaxAi = Math.min(50, Math.max(0, parseInt(maxAiCalls, 10) || 15));
+      const safeLimit = Math.min(50000, Math.max(1, parseInt(limit, 10) || 25000));
+      const parsedMaxAi = Number.isFinite(Number(maxAiCalls)) ? parseInt(maxAiCalls, 10) : 15;
+      const safeMaxAi = Math.min(50, Math.max(0, parsedMaxAi));
 
       const filter = onlyUnevaluated
         ? {
